@@ -36,7 +36,11 @@ if (!url || !key) {
   process.exit(1);
 }
 
-const child = spawn('npx', ['expo', 'start', '--web', '--clear'], {
+const port = process.env.PORT || '8081';
+
+console.log(`Starting Expo web on http://127.0.0.1:${port}/weblogin/`);
+
+const child = spawn('npx', ['expo', 'start', '--web', '--port', port, '--clear'], {
   cwd: root,
   stdio: 'inherit',
   env: { ...process.env, CI: '0', EXPO_NO_TELEMETRY: '1' },

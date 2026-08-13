@@ -168,6 +168,65 @@ function slotNumberFromPreparedSpeakerRoleName(name: string): number | null {
   return m ? parseInt(m[1], 10) : null;
 }
 
+function parseRoleDetails(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return { ...(raw as Record<string, unknown>) };
+  }
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return {};
+}
+
+/** Preserve duration when a section is hidden so it can be restored on re-enable. */
+function stashHiddenDuration(roleDetails: unknown, minutes: number): Record<string, unknown> {
+  const rd = parseRoleDetails(roleDetails);
+  if (typeof rd._saved_duration_minutes !== 'number' && minutes > 0) {
+    return { ...rd, _saved_duration_minutes: minutes };
+  }
+  return rd;
+}
+
+function popSavedHiddenDuration(roleDetails: unknown): {
+  roleDetails: Record<string, unknown>;
+  minutes: number | null;
+} {
+  const rd = parseRoleDetails(roleDetails);
+  const saved = typeof rd._saved_duration_minutes === 'number' ? rd._saved_duration_minutes : null;
+  const { _saved_duration_minutes: _removed, ...rest } = rd;
+  return { roleDetails: rest, minutes: saved };
+}
+
+function applyVisibilityDurationChange(item: AgendaItem, visible: boolean): AgendaItem {
+  if (visible) {
+    const { roleDetails, minutes } = popSavedHiddenDuration(item.role_details);
+    return {
+      ...item,
+      is_visible: true,
+      duration_minutes: minutes ?? item.duration_minutes ?? 0,
+      role_details: Object.keys(roleDetails).length > 0 ? roleDetails : item.role_details,
+    };
+  }
+
+  const currentDuration = item.duration_minutes || 0;
+  return {
+    ...item,
+    is_visible: false,
+    duration_minutes: 0,
+    role_details:
+      currentDuration > 0
+        ? stashHiddenDuration(item.role_details, currentDuration)
+        : item.role_details,
+  };
+}
+
 async function fetchOpenPreparedSpeakerSlotDefsForMeeting(
   meetingId: string
 ): Promise<Array<{ slot: number; role_name: string }>> {
@@ -1411,21 +1470,23 @@ export default function AgendaEditor() {
       currentVisibility ?? agendaItems.find((item) => item.id === itemId)?.is_visible ?? true;
     const newVisibility = !liveVisibility;
 
-    // Update local state immediately for instant feedback
-    const updatedItems = agendaItems.map(item =>
-      item.id === itemId ? { ...item, is_visible: newVisibility } : item
+    const updatedItems = agendaItems.map((item) =>
+      item.id === itemId ? applyVisibilityDurationChange(item, newVisibility) : item
     );
     setAgendaItems(updatedItems);
 
-    // Update database
+    const changedItem = updatedItems.find((item) => item.id === itemId)!;
     const { error } = await supabase
       .from('meeting_agenda_items')
-      .update({ is_visible: newVisibility })
+      .update({
+        is_visible: newVisibility,
+        duration_minutes: changedItem.duration_minutes,
+        role_details: changedItem.role_details,
+      })
       .eq('id', itemId);
 
     if (error) {
       console.error('Error updating visibility:', error);
-      // Revert local state if database update failed
       setAgendaItems(items =>
         items.map(item => (item.id === itemId ? { ...item, is_visible: liveVisibility } : item))
       );
@@ -1433,26 +1494,31 @@ export default function AgendaEditor() {
       return;
     }
 
-    // Recalculate all times since visibility affects time flow
     await recalculateAllTimes(updatedItems);
   };
 
   const setAllSectionsVisibility = async (visible: boolean) => {
     if (agendaItems.length === 0) return;
 
-    const updatedItems = agendaItems.map(item => ({ ...item, is_visible: visible }));
+    const updatedItems = agendaItems.map((item) => applyVisibilityDurationChange(item, visible));
     setAgendaItems(updatedItems);
 
-    const { error } = await supabase
-      .from('meeting_agenda_items')
-      .update({ is_visible: visible })
-      .eq('meeting_id', meetingId);
+    for (const item of updatedItems) {
+      const { error } = await supabase
+        .from('meeting_agenda_items')
+        .update({
+          is_visible: visible,
+          duration_minutes: item.duration_minutes,
+          role_details: item.role_details,
+        })
+        .eq('id', item.id);
 
-    if (error) {
-      console.error('Error updating section visibility:', error);
-      setAgendaItems(agendaItems);
-      Alert.alert('Error', 'Failed to update section visibility');
-      return;
+      if (error) {
+        console.error('Error updating section visibility:', error);
+        setAgendaItems(agendaItems);
+        Alert.alert('Error', 'Failed to update section visibility');
+        return;
+      }
     }
 
     await recalculateAllTimes(updatedItems);
@@ -2778,8 +2844,24 @@ export default function AgendaEditor() {
     const updatedItems = [...itemsToUpdate];
     let currentTime = meetingStartTime;
 
-    // Contiguous times for every section in order (visibility only affects member-facing agenda, not clock math)
     for (let i = 0; i < updatedItems.length; i++) {
+      if (!updatedItems[i].is_visible) {
+        const storedDuration = updatedItems[i].duration_minutes || 0;
+        if (storedDuration > 0) {
+          updatedItems[i] = {
+            ...updatedItems[i],
+            duration_minutes: 0,
+            role_details: stashHiddenDuration(updatedItems[i].role_details, storedDuration),
+          };
+        }
+        updatedItems[i].start_time = currentTime;
+        updatedItems[i].end_time = currentTime;
+        console.log(
+          `Section ${i + 1} (${updatedItems[i].section_name}): hidden, duration=0, start=${currentTime}, end=${currentTime}`
+        );
+        continue;
+      }
+
       updatedItems[i].start_time = currentTime;
       const duration = updatedItems[i].duration_minutes || 0;
       console.log(
@@ -2804,6 +2886,7 @@ export default function AgendaEditor() {
           start_time: updatedItems[i].start_time,
           end_time: updatedItems[i].end_time,
           duration_minutes: updatedItems[i].duration_minutes,
+          role_details: updatedItems[i].role_details,
         })
         .eq('id', updatedItems[i].id);
 
@@ -3896,10 +3979,12 @@ export default function AgendaEditor() {
                     style={[styles.durationInput, {
                       color: theme.colors.text,
                       backgroundColor: theme.colors.background,
-                      borderColor: theme.colors.border
+                      borderColor: theme.colors.border,
+                      opacity: item.is_visible ? 1 : 0.5,
                     }]}
-                    value={item.duration_minutes?.toString() || ''}
+                    value={item.is_visible ? (item.duration_minutes?.toString() || '') : '0'}
                     onChangeText={(text) => updateDuration(item.id, text)}
+                    editable={item.is_visible}
                     onBlur={() => {
                       if (skipDurationBlurForItemRef.current === item.id) {
                         skipDurationBlurForItemRef.current = null;
