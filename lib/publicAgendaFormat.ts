@@ -1,4 +1,24 @@
 import { parseMemberPreparedAgenda } from '@/lib/preparedSpeechesAgendaParse';
+import { debateAgendaDescriptionLines, parseDebateAgenda } from '@/lib/debateAgendaParse';
+import {
+  momentsOfTruthAgendaDescriptionLines,
+  parseMomentsOfTruthAgenda,
+} from '@/lib/momentsOfTruthAgendaParse';
+import {
+  excommInstallationAgendaDescriptionLines,
+  isExcommInstallationSectionName,
+  parseExcommInstallationAgenda,
+} from '@/lib/excommInstallationAgendaParse';
+import {
+  isTallTalesSectionName,
+  parseTallTalesAgenda,
+  tallTalesAgendaDescriptionLines,
+} from '@/lib/tallTalesAgendaParse';
+import {
+  clubOfficerElectionAgendaDescriptionLines,
+  isClubOfficerElectionSectionName,
+  parseClubOfficerElectionAgenda,
+} from '@/lib/clubOfficerElectionAgendaParse';
 import type { PublicAgendaItemRow } from '@/lib/publicAgendaQuery';
 
 export function formatPublicAgendaMeetingDate(iso: string | undefined): string {
@@ -161,6 +181,43 @@ export function buildMinimalAgendaDescriptionLines(item: PublicAgendaItemRow): s
     if (!out.some((l) => l.endsWith(t) || l === `Topic: ${t}`)) {
       out.push(`Topic: ${t}`);
     }
+  }
+  if ((item.section_name || '').trim().toLowerCase() === 'debate') {
+    out.push(
+      ...debateAgendaDescriptionLines(parseDebateAgenda(item.debate_agenda), item.assigned_user_name)
+    );
+  }
+  if ((item.section_name || '').trim().toLowerCase() === 'moments of truth') {
+    out.push(
+      ...momentsOfTruthAgendaDescriptionLines(
+        parseMomentsOfTruthAgenda(item.moments_of_truth_agenda),
+        item.assigned_user_name
+      )
+    );
+  }
+  if (isExcommInstallationSectionName(item.section_name)) {
+    out.push(
+      ...excommInstallationAgendaDescriptionLines(
+        parseExcommInstallationAgenda(item.excomm_installation_agenda),
+        item.assigned_user_name
+      )
+    );
+  }
+  if (isTallTalesSectionName(item.section_name)) {
+    out.push(
+      ...tallTalesAgendaDescriptionLines(
+        parseTallTalesAgenda(item.tall_tales_agenda),
+        item.assigned_user_name
+      )
+    );
+  }
+  if (isClubOfficerElectionSectionName(item.section_name)) {
+    out.push(
+      ...clubOfficerElectionAgendaDescriptionLines(
+        parseClubOfficerElectionAgenda(item.club_officer_election_agenda),
+        item.assigned_user_name
+      )
+    );
   }
   const slots = preparedSlotsForPublic(item);
   for (const s of slots) {

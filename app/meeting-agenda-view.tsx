@@ -26,6 +26,11 @@ import { supabase } from '@/lib/supabase';
 import { ChevronLeft, Calendar, Clock, MapPin, Sparkles, Edit3, Compass, FileText, CheckCircle2, Download, Users, Home, Shield, Settings, Info } from 'lucide-react-native';
 import { exportAgendaToPDF, generatePDFFilename } from '@/lib/pdfExportUtils';
 import { parseMemberPreparedAgenda } from '@/lib/preparedSpeechesAgendaParse';
+import { filledDebateSpeakerSlots, parseDebateAgenda } from '@/lib/debateAgendaParse';
+import { parseMomentsOfTruthAgenda } from '@/lib/momentsOfTruthAgendaParse';
+import { isExcommInstallationSectionName, parseExcommInstallationAgenda } from '@/lib/excommInstallationAgendaParse';
+import { isTallTalesSectionName, parseTallTalesAgenda } from '@/lib/tallTalesAgendaParse';
+import { isClubOfficerElectionSectionName, parseClubOfficerElectionAgenda } from '@/lib/clubOfficerElectionAgendaParse';
 import {
   fetchMeetingAgendaSnapshot,
   getCachedMeetingAgendaSnapshot,
@@ -308,6 +313,11 @@ interface AgendaItem {
   timer_visible?: boolean;
   ah_counter_visible?: boolean;
   grammarian_visible?: boolean;
+  debate_agenda?: unknown;
+  moments_of_truth_agenda?: unknown;
+  excomm_installation_agenda?: unknown;
+  tall_tales_agenda?: unknown;
+  club_officer_election_agenda?: unknown;
 }
 
 type AgendaProfileRow = { id: string; full_name: string; avatar_url: string | null };
@@ -1958,6 +1968,208 @@ export function MeetingAgendaViewContent({
                       </View>
                     ))}
                   </View>
+                ) : (item.section_name || '').trim().toLowerCase() === 'debate' ? (
+                  (() => {
+                    const debate = parseDebateAgenda(item.debate_agenda);
+                    const teamDefs = [
+                      ['team_a', debate.topic_team_a, 'Team A'] as const,
+                      ['team_b', debate.topic_team_b, 'Team B'] as const,
+                    ];
+                    const teamsWithSpeakers = teamDefs.filter(
+                      ([teamKey]) => filledDebateSpeakerSlots(debate[teamKey]).length > 0
+                    );
+                    return (
+                      <View style={styles.debateContainer}>
+                        <Text style={[styles.debateTopics, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
+                          {debate.topic_team_a} vs {debate.topic_team_b}
+                        </Text>
+                        {item.assigned_user_name ? (
+                          <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                            Moderator: {item.assigned_user_name}
+                          </Text>
+                        ) : null}
+                        {teamsWithSpeakers.length > 0 ? (
+                          <View style={styles.debateTeamsRow}>
+                            {teamsWithSpeakers.map(([teamKey, topic, label]) => (
+                              <View
+                                key={teamKey}
+                                style={[styles.debateTeamCard, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
+                              >
+                                <Text style={[styles.debateTeamTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
+                                  {label} — {topic}
+                                </Text>
+                                {filledDebateSpeakerSlots(debate[teamKey]).map((slot, index) => (
+                                  <Text
+                                    key={`${teamKey}-${slot.slot}`}
+                                    style={[styles.debateSpeakerLine, { color: theme.colors.textSecondary }]}
+                                    maxFontSizeMultiplier={1.3}
+                                  >
+                                    {index + 1}. {slot.speaker_name!.trim()}
+                                  </Text>
+                                ))}
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })()
+                ) : (item.section_name || '').trim().toLowerCase() === 'moments of truth' ? (
+                  (() => {
+                    const mot = parseMomentsOfTruthAgenda(item.moments_of_truth_agenda);
+                    return (
+                      <View style={styles.debateContainer}>
+                        {item.assigned_user_name ? (
+                          <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                            MOT Facilitator: {item.assigned_user_name}
+                          </Text>
+                        ) : null}
+                        <View style={[styles.debateTeamCard, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
+                          {mot.segments.map((segment, index) => (
+                            <View
+                              key={segment.order}
+                              style={[
+                                styles.motSegmentRow,
+                                index < mot.segments.length - 1 && {
+                                  borderBottomColor: theme.colors.border,
+                                  borderBottomWidth: StyleSheet.hairlineWidth,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.motSegmentDuration, { color: theme.colors.primary }]} maxFontSizeMultiplier={1.3}>
+                                {segment.duration_minutes} min
+                              </Text>
+                              <View style={styles.motSegmentTextWrap}>
+                                <Text style={[styles.motSegmentTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.title}
+                                </Text>
+                                <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.description}
+                                </Text>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    );
+                  })()
+                ) : isExcommInstallationSectionName(item.section_name) ? (
+                  (() => {
+                    const ceremony = parseExcommInstallationAgenda(item.excomm_installation_agenda);
+                    return (
+                      <View style={styles.debateContainer}>
+                        {item.assigned_user_name ? (
+                          <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                            Installing Officer: {item.assigned_user_name}
+                          </Text>
+                        ) : null}
+                        <View style={[styles.debateTeamCard, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
+                          {ceremony.segments.map((segment, index) => (
+                            <View
+                              key={segment.order}
+                              style={[
+                                styles.motSegmentRow,
+                                index < ceremony.segments.length - 1 && {
+                                  borderBottomColor: theme.colors.border,
+                                  borderBottomWidth: StyleSheet.hairlineWidth,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.motSegmentDuration, { color: theme.colors.primary }]} maxFontSizeMultiplier={1.3}>
+                                {segment.duration_minutes} min
+                              </Text>
+                              <View style={styles.motSegmentTextWrap}>
+                                <Text style={[styles.motSegmentTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.title}
+                                </Text>
+                                <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.description}
+                                </Text>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    );
+                  })()
+                ) : isTallTalesSectionName(item.section_name) ? (
+                  (() => {
+                    const tallTales = parseTallTalesAgenda(item.tall_tales_agenda);
+                    return (
+                      <View style={styles.debateContainer}>
+                        {item.assigned_user_name ? (
+                          <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                            Session Chair: {item.assigned_user_name}
+                          </Text>
+                        ) : null}
+                        <View style={[styles.debateTeamCard, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
+                          {tallTales.segments.map((segment, index) => (
+                            <View
+                              key={segment.order}
+                              style={[
+                                styles.motSegmentRow,
+                                index < tallTales.segments.length - 1 && {
+                                  borderBottomColor: theme.colors.border,
+                                  borderBottomWidth: StyleSheet.hairlineWidth,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.motSegmentDuration, { color: theme.colors.primary }]} maxFontSizeMultiplier={1.3}>
+                                {segment.duration_minutes} min
+                              </Text>
+                              <View style={styles.motSegmentTextWrap}>
+                                <Text style={[styles.motSegmentTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.title}
+                                </Text>
+                                <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.description}
+                                </Text>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    );
+                  })()
+                ) : isClubOfficerElectionSectionName(item.section_name) ? (
+                  (() => {
+                    const election = parseClubOfficerElectionAgenda(item.club_officer_election_agenda);
+                    return (
+                      <View style={styles.debateContainer}>
+                        {item.assigned_user_name ? (
+                          <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                            Election Chair / Presiding Officer: {item.assigned_user_name}
+                          </Text>
+                        ) : null}
+                        <View style={[styles.debateTeamCard, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
+                          {election.segments.map((segment, index) => (
+                            <View
+                              key={segment.order}
+                              style={[
+                                styles.motSegmentRow,
+                                index < election.segments.length - 1 && {
+                                  borderBottomColor: theme.colors.border,
+                                  borderBottomWidth: StyleSheet.hairlineWidth,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.motSegmentDuration, { color: theme.colors.primary }]} maxFontSizeMultiplier={1.3}>
+                                {segment.duration_minutes} min
+                              </Text>
+                              <View style={styles.motSegmentTextWrap}>
+                                <Text style={[styles.motSegmentTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.title}
+                                </Text>
+                                <Text style={[styles.debateMeta, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                                  {segment.description}
+                                </Text>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    );
+                  })()
                 ) : (item.section_name === 'Daily Highlights' || item.section_name === 'Grammarian Corner') ? (
                   <View style={styles.grammarianCornerMainContainer}>
                     {item.daily_highlights ? (
@@ -2960,6 +3172,58 @@ const styles = StyleSheet.create({
   },
   tagTeamRolesContainer: {
     marginTop: 4,
+  },
+  debateContainer: {
+    marginTop: 8,
+    gap: 10,
+  },
+  debateTopics: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  debateMeta: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  debateTeamsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  debateTeamCard: {
+    flex: 1,
+    minWidth: 220,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  debateTeamTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  debateSpeakerLine: {
+    fontSize: 14,
+  },
+  motSegmentRow: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 10,
+    alignItems: 'flex-start',
+  },
+  motSegmentDuration: {
+    fontSize: 12,
+    fontWeight: '700',
+    minWidth: 44,
+  },
+  motSegmentTextWrap: {
+    flex: 1,
+    gap: 4,
+  },
+  motSegmentTitle: {
+    fontSize: 14,
+    fontWeight: '700',
   },
   tagTeamHeaderDivider: {
     height: 1,

@@ -73,6 +73,16 @@ import {
   Info,
 } from 'lucide-react-native';
 import { useCallback } from 'react';
+import { DebateAgendaSectionEditor } from '@/components/admin/DebateAgendaSectionEditor';
+import { MomentsOfTruthAgendaSectionEditor } from '@/components/admin/MomentsOfTruthAgendaSectionEditor';
+import { ExcommInstallationAgendaSectionEditor } from '@/components/admin/ExcommInstallationAgendaSectionEditor';
+import { TallTalesAgendaSectionEditor } from '@/components/admin/TallTalesAgendaSectionEditor';
+import { AgendaSectionDescriptionEditor } from '@/components/admin/AgendaSectionDescriptionEditor';
+import { isExcommInstallationSectionName } from '@/lib/excommInstallationAgendaParse';
+import { isTallTalesSectionName } from '@/lib/tallTalesAgendaParse';
+import { ClubOfficerElectionAgendaSectionEditor } from '@/components/admin/ClubOfficerElectionAgendaSectionEditor';
+import { isClubOfficerElectionSectionName } from '@/lib/clubOfficerElectionAgendaParse';
+import { type DebateAgendaData, parseDebateAgenda } from '@/lib/debateAgendaParse';
 
 interface AgendaItem {
   id: string;
@@ -100,6 +110,12 @@ interface AgendaItem {
   grammarian_user_id?: string | null;
   educational_topic?: string | null;
   prepared_speeches_agenda?: PreparedSpeechAgendaSlot[] | null;
+  debate_agenda?: DebateAgendaData | Record<string, unknown> | null;
+  moments_of_truth_agenda?: Record<string, unknown> | null;
+  excomm_installation_agenda?: Record<string, unknown> | null;
+  tall_tales_agenda?: Record<string, unknown> | null;
+  club_officer_election_agenda?: Record<string, unknown> | null;
+  template_section_name?: string | null;
 }
 
 export type PreparedSpeechAgendaSlot = {
@@ -225,6 +241,90 @@ function applyVisibilityDurationChange(item: AgendaItem, visible: boolean): Agen
         ? stashHiddenDuration(item.role_details, currentDuration)
         : item.role_details,
   };
+}
+
+function isDebateSection(item: Pick<AgendaItem, 'section_name'>): boolean {
+  return (item.section_name || '').trim().toLowerCase() === 'debate';
+}
+
+function isMomentsOfTruthSection(item: Pick<AgendaItem, 'section_name'>): boolean {
+  return (item.section_name || '').trim().toLowerCase() === 'moments of truth';
+}
+
+function isStructuredAgendaSection(item: Pick<AgendaItem, 'section_name'>): boolean {
+  return (
+    isDebateSection(item) ||
+    isMomentsOfTruthSection(item) ||
+    isExcommInstallationSectionName(item.section_name) ||
+    isTallTalesSectionName(item.section_name) ||
+    isClubOfficerElectionSectionName(item.section_name)
+  );
+}
+
+const DUMMY_AGENDA_TEMPLATE_NAMES = new Set(['dummy 1', 'dummy 2', 'dummy 3', 'dummy 4']);
+
+function isDummyAgendaSection(item: {
+  section_name?: string | null;
+  template_section_name?: string | null;
+}): boolean {
+  const templateName = (item.template_section_name || '').trim().toLowerCase();
+  if (DUMMY_AGENDA_TEMPLATE_NAMES.has(templateName)) return true;
+  const sectionName = (item.section_name || '').trim().toLowerCase();
+  return DUMMY_AGENDA_TEMPLATE_NAMES.has(sectionName);
+}
+
+function usesMeetAndGreetDescriptionEditor(item: {
+  section_name?: string | null;
+  template_section_name?: string | null;
+}): boolean {
+  if (isDummyAgendaSection(item)) return true;
+  const s = (item.section_name || '').trim().toLowerCase();
+  return (
+    s.includes('meet and greet') ||
+    s.includes('call to order') ||
+    s.includes('presiding officer address') ||
+    s.includes('toastmaster of the day') ||
+    s.includes('general evaluator opening') ||
+    s.includes('quiz session') ||
+    s.includes('grammarian report') ||
+    s.includes('general evaluator feedback') ||
+    s.includes('table topics session') ||
+    s.includes('ah counter report') ||
+    s.includes('timer report') ||
+    s.includes('voting') ||
+    s.includes('awards') ||
+    s.includes('closing remarks') ||
+    (s.includes('tmod') &&
+      s.includes('theme') &&
+      (s.includes('continue') || s.includes('continues'))) ||
+    s.includes('tmod closing') ||
+    s.includes('listener') ||
+    s.includes('tag team') ||
+    s.includes('prepared speeches') ||
+    (s.includes('speech') && s.includes('eval'))
+  );
+}
+
+type DebateSpeakerPickerTarget = { team: 'team_a' | 'team_b'; slot: number };
+
+function patchDebateSpeakerSlot(
+  data: DebateAgendaData,
+  team: 'team_a' | 'team_b',
+  slot: number,
+  patch: { speaker_user_id: string | null; speaker_name: string | null }
+): DebateAgendaData {
+  return {
+    ...data,
+    [team]: data[team].map((s) => (s.slot === slot ? { ...s, ...patch } : s)),
+  };
+}
+
+function debateSpeakerName(
+  item: AgendaItem,
+  target: DebateSpeakerPickerTarget
+): string | null {
+  const debate = parseDebateAgenda(item.debate_agenda);
+  return debate[target.team].find((s) => s.slot === target.slot)?.speaker_name ?? null;
 }
 
 async function fetchOpenPreparedSpeakerSlotDefsForMeeting(
@@ -357,6 +457,12 @@ interface ClubMember {
   full_name: string;
 }
 
+function filterClubMembersBySearch(members: ClubMember[], query: string): ClubMember[] {
+  const q = query.toLowerCase().trim();
+  if (!q) return members;
+  return members.filter((member) => (member.full_name || '').toLowerCase().includes(q));
+}
+
 interface PreparedSpeaker {
   id: string;
   user_id: string;
@@ -422,6 +528,7 @@ export default function AgendaEditor() {
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [assignmentModalVisible, setAssignmentModalVisible] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [debateSpeakerPicker, setDebateSpeakerPicker] = useState<DebateSpeakerPickerTarget | null>(null);
   const [meetingStartTime, setMeetingStartTime] = useState<string | null>(null);
   const [clubMembers, setClubMembers] = useState<ClubMember[]>([]);
   const [customName, setCustomName] = useState('');
@@ -624,11 +731,33 @@ export default function AgendaEditor() {
     if (!user?.currentClubId) return;
 
     try {
+      const { data: rpcData, error: rpcError } = await supabase.rpc('get_club_member_directory', {
+        target_club_id: user.currentClubId,
+      });
+
+      if (!rpcError && rpcData && Array.isArray(rpcData)) {
+        const members: ClubMember[] = (rpcData as { user_id: string; full_name: string | null }[])
+          .map((row) => ({
+            id: row.user_id,
+            full_name: (row.full_name || '').trim(),
+          }))
+          .filter((m) => m.id && m.full_name);
+        members.sort((a, b) => a.full_name.localeCompare(b.full_name));
+        setClubMembers(members);
+        return;
+      }
+
+      if (rpcError) {
+        console.warn('get_club_member_directory failed, falling back to embed query:', rpcError);
+      }
+
       const { data, error } = await supabase
         .from('app_club_user_relationship')
         .select(`
-          user_id,
-          app_user_profiles!inner(id, full_name)
+          app_user_profiles (
+            id,
+            full_name
+          )
         `)
         .eq('club_id', user.currentClubId)
         .eq('is_authenticated', true);
@@ -638,13 +767,19 @@ export default function AgendaEditor() {
         return;
       }
 
-      const members = data?.map((item: any) => ({
-        id: item.app_user_profiles.id,
-        full_name: item.app_user_profiles.full_name,
-      })) || [];
+      const members: ClubMember[] = (data || [])
+        .map((item: { app_user_profiles?: { id: string; full_name: string | null } | { id: string; full_name: string | null }[] | null }) => {
+          const profile = Array.isArray(item.app_user_profiles)
+            ? item.app_user_profiles[0]
+            : item.app_user_profiles;
+          if (!profile?.id) return null;
+          const full_name = (profile.full_name || '').trim();
+          if (!full_name) return null;
+          return { id: profile.id, full_name };
+        })
+        .filter((m): m is ClubMember => m !== null);
 
       members.sort((a, b) => a.full_name.localeCompare(b.full_name));
-
       setClubMembers(members);
     } catch (error) {
       console.error('Error loading club members:', error);
@@ -1299,7 +1434,7 @@ export default function AgendaEditor() {
           .from('meeting_agenda_items')
           .select(`
             *,
-            agenda_item_templates!meeting_agenda_items_template_id_fkey(is_role_based, role_classification),
+            agenda_item_templates!meeting_agenda_items_template_id_fkey(is_role_based, role_classification, section_name),
             timer:app_user_profiles!fk_meeting_agenda_items_timer_user_id(full_name),
             ah_counter:app_user_profiles!fk_meeting_agenda_items_ah_counter_user_id(full_name),
             grammarian:app_user_profiles!fk_meeting_agenda_items_grammarian_user_id(full_name)
@@ -1341,6 +1476,7 @@ export default function AgendaEditor() {
           ...item,
           is_role_based: item.agenda_item_templates?.is_role_based ?? true,
           role_classification: item.agenda_item_templates?.role_classification,
+          template_section_name: item.agenda_item_templates?.section_name ?? null,
         };
 
         // Add grammarian corner data to Grammarian Corner section
@@ -1556,21 +1692,68 @@ export default function AgendaEditor() {
 
   const openAssignmentModal = (itemId: string) => {
     const item = agendaItems.find(i => i.id === itemId);
+    setDebateSpeakerPicker(null);
     setSelectedItemId(itemId);
     setCustomName(item?.assigned_user_name || '');
     setSearchQuery('');
     setAssignmentModalVisible(true);
+    void loadClubMembers();
+  };
+
+  const openDebateSpeakerPicker = (itemId: string, team: 'team_a' | 'team_b', slot: number) => {
+    const item = agendaItems.find((i) => i.id === itemId);
+    const target = { team, slot };
+    setDebateSpeakerPicker(target);
+    setSelectedItemId(itemId);
+    setCustomName(item ? debateSpeakerName(item, target) || '' : '');
+    setSearchQuery('');
+    setAssignmentModalVisible(true);
+    void loadClubMembers();
   };
 
   const closeAssignmentModal = () => {
     setAssignmentModalVisible(false);
     setSelectedItemId(null);
+    setDebateSpeakerPicker(null);
     setCustomName('');
     setSearchQuery('');
   };
 
+  const persistDebateSpeakerAssignment = async (
+    memberId: string | null,
+    memberName: string | null
+  ) => {
+    if (!selectedItemId || !debateSpeakerPicker) return false;
+
+    const item = agendaItems.find((i) => i.id === selectedItemId);
+    if (!item) return false;
+
+    const debate = parseDebateAgenda(item.debate_agenda);
+    const next = patchDebateSpeakerSlot(
+      debate,
+      debateSpeakerPicker.team,
+      debateSpeakerPicker.slot,
+      {
+        speaker_user_id: memberId,
+        speaker_name: memberName,
+      }
+    );
+
+    await saveDebateAgenda(selectedItemId, {
+      debate_agenda: next,
+    });
+    return true;
+  };
+
   const assignMember = async (memberId: string, memberName: string) => {
     if (!selectedItemId) return;
+
+    if (debateSpeakerPicker) {
+      const ok = await persistDebateSpeakerAssignment(memberId, memberName);
+      if (ok) closeAssignmentModal();
+      else Alert.alert('Error', 'Failed to assign speaker');
+      return;
+    }
 
     // Update local state
     setAgendaItems(items =>
@@ -1597,6 +1780,13 @@ export default function AgendaEditor() {
 
   const unassignMember = async () => {
     if (!selectedItemId) return;
+
+    if (debateSpeakerPicker) {
+      const ok = await persistDebateSpeakerAssignment(null, null);
+      if (ok) closeAssignmentModal();
+      else Alert.alert('Error', 'Failed to remove speaker');
+      return;
+    }
 
     // Update local state
     setAgendaItems(items =>
@@ -2700,6 +2890,13 @@ export default function AgendaEditor() {
       return;
     }
 
+    if (debateSpeakerPicker) {
+      const ok = await persistDebateSpeakerAssignment(null, customName.trim());
+      if (ok) closeAssignmentModal();
+      else Alert.alert('Error', 'Failed to assign guest speaker');
+      return;
+    }
+
     // Update local state
     setAgendaItems(items =>
       items.map(item =>
@@ -2732,6 +2929,25 @@ export default function AgendaEditor() {
   const saveCustomNotes = async (itemId: string, notes: string) => {
     await updateAgendaItem(itemId, { custom_notes: notes });
     setEditingItem(null);
+  };
+
+  const updateSectionName = (itemId: string, name: string) => {
+    setAgendaItems((items) =>
+      items.map((item) => (item.id === itemId ? { ...item, section_name: name } : item))
+    );
+  };
+
+  const saveSectionName = async (itemId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      Alert.alert('Error', 'Section title cannot be empty');
+      await loadAgendaItems();
+      return;
+    }
+    if (trimmed !== name) {
+      updateSectionName(itemId, trimmed);
+    }
+    await updateAgendaItem(itemId, { section_name: trimmed });
   };
 
   const resetCustomNotes = async (itemId: string) => {
@@ -2944,6 +3160,240 @@ export default function AgendaEditor() {
       saveTimeoutRef.current = null;
       void performDurationSave(itemId);
     }, 500);
+  };
+
+  const saveDebateAgenda = async (
+    itemId: string,
+    payload: {
+      debate_agenda: DebateAgendaData;
+      custom_notes?: string | null;
+    }
+  ) => {
+    const patch: Record<string, unknown> = {
+      debate_agenda: payload.debate_agenda,
+    };
+    if (payload.custom_notes !== undefined) {
+      patch.custom_notes = payload.custom_notes;
+    }
+
+    const { error } = await supabase.from('meeting_agenda_items').update(patch).eq('id', itemId);
+    if (error) {
+      console.error('Error saving debate agenda:', error);
+      Alert.alert('Error', 'Failed to save debate section');
+      return;
+    }
+
+    setAgendaItems((items) =>
+      items.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              debate_agenda: payload.debate_agenda,
+              ...(payload.custom_notes !== undefined ? { custom_notes: payload.custom_notes } : {}),
+            }
+          : item
+      )
+    );
+  };
+
+  const autoFillDebateModerator = async (agendaItem: AgendaItem) => {
+    recordAgendaAutofillOnboarding();
+    try {
+      setAutoFillItemId(agendaItem.id);
+      const booked = await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%debate%' });
+      if (!booked) {
+        Alert.alert('Not assigned', 'No Debate Moderator is booked for this meeting yet.');
+        return;
+      }
+      const { userId: bookedUserId, userName: bookedUserName } = booked;
+      if (agendaAssigneeInSync(agendaItem, bookedUserId, bookedUserName)) return;
+
+      const { error } = await supabase
+        .from('meeting_agenda_items')
+        .update({ assigned_user_id: bookedUserId, assigned_user_name: bookedUserName })
+        .eq('id', agendaItem.id);
+
+      if (error) {
+        console.error('Error auto-filling Debate moderator:', error);
+        Alert.alert('Error', 'Failed to update Debate moderator');
+        return;
+      }
+
+      setAgendaItems((items) =>
+        items.map((i) =>
+          i.id === agendaItem.id
+            ? { ...i, assigned_user_id: bookedUserId, assigned_user_name: bookedUserName }
+            : i
+        )
+      );
+    } catch (e) {
+      console.error('Error auto-filling Debate moderator:', e);
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setAutoFillItemId(null);
+    }
+  };
+
+  const autoFillMotFacilitator = async (agendaItem: AgendaItem) => {
+    recordAgendaAutofillOnboarding();
+    try {
+      setAutoFillItemId(agendaItem.id);
+      const booked =
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%moments%truth%' })) ||
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%mot%facilitator%' }));
+      if (!booked) {
+        Alert.alert('Not assigned', 'No MOT Facilitator is booked for this meeting yet.');
+        return;
+      }
+      const { userId: bookedUserId, userName: bookedUserName } = booked;
+      if (agendaAssigneeInSync(agendaItem, bookedUserId, bookedUserName)) return;
+
+      const { error } = await supabase
+        .from('meeting_agenda_items')
+        .update({ assigned_user_id: bookedUserId, assigned_user_name: bookedUserName })
+        .eq('id', agendaItem.id);
+
+      if (error) {
+        console.error('Error auto-filling MOT facilitator:', error);
+        Alert.alert('Error', 'Failed to update MOT Facilitator');
+        return;
+      }
+
+      setAgendaItems((items) =>
+        items.map((i) =>
+          i.id === agendaItem.id
+            ? { ...i, assigned_user_id: bookedUserId, assigned_user_name: bookedUserName }
+            : i
+        )
+      );
+    } catch (e) {
+      console.error('Error auto-filling MOT facilitator:', e);
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setAutoFillItemId(null);
+    }
+  };
+
+  const autoFillInstallingOfficer = async (agendaItem: AgendaItem) => {
+    recordAgendaAutofillOnboarding();
+    try {
+      setAutoFillItemId(agendaItem.id);
+      const booked =
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%installing%officer%' })) ||
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%executive%committee%installation%' }));
+      if (!booked) {
+        Alert.alert('Not assigned', 'No Installing Officer is booked for this meeting yet.');
+        return;
+      }
+      const { userId: bookedUserId, userName: bookedUserName } = booked;
+      if (agendaAssigneeInSync(agendaItem, bookedUserId, bookedUserName)) return;
+
+      const { error } = await supabase
+        .from('meeting_agenda_items')
+        .update({ assigned_user_id: bookedUserId, assigned_user_name: bookedUserName })
+        .eq('id', agendaItem.id);
+
+      if (error) {
+        console.error('Error auto-filling Installing Officer:', error);
+        Alert.alert('Error', 'Failed to update Installing Officer');
+        return;
+      }
+
+      setAgendaItems((items) =>
+        items.map((i) =>
+          i.id === agendaItem.id
+            ? { ...i, assigned_user_id: bookedUserId, assigned_user_name: bookedUserName }
+            : i
+        )
+      );
+    } catch (e) {
+      console.error('Error auto-filling Installing Officer:', e);
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setAutoFillItemId(null);
+    }
+  };
+
+  const autoFillTallTalesSessionChair = async (agendaItem: AgendaItem) => {
+    recordAgendaAutofillOnboarding();
+    try {
+      setAutoFillItemId(agendaItem.id);
+      const booked =
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%tall%tales%' })) ||
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%tall%tales%chair%' })) ||
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%session%chair%' }));
+      if (!booked) {
+        Alert.alert('Not assigned', 'No Tall Tales Session Chair is booked for this meeting yet.');
+        return;
+      }
+      const { userId: bookedUserId, userName: bookedUserName } = booked;
+      if (agendaAssigneeInSync(agendaItem, bookedUserId, bookedUserName)) return;
+
+      const { error } = await supabase
+        .from('meeting_agenda_items')
+        .update({ assigned_user_id: bookedUserId, assigned_user_name: bookedUserName })
+        .eq('id', agendaItem.id);
+
+      if (error) {
+        console.error('Error auto-filling Tall Tales Session Chair:', error);
+        Alert.alert('Error', 'Failed to update Session Chair');
+        return;
+      }
+
+      setAgendaItems((items) =>
+        items.map((i) =>
+          i.id === agendaItem.id
+            ? { ...i, assigned_user_id: bookedUserId, assigned_user_name: bookedUserName }
+            : i
+        )
+      );
+    } catch (e) {
+      console.error('Error auto-filling Tall Tales Session Chair:', e);
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setAutoFillItemId(null);
+    }
+  };
+
+  const autoFillElectionChair = async (agendaItem: AgendaItem) => {
+    recordAgendaAutofillOnboarding();
+    try {
+      setAutoFillItemId(agendaItem.id);
+      const booked =
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%election%chair%' })) ||
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%club%officer%election%' })) ||
+        (await fetchLatestBookedAssignee({ kind: 'ilike_role', pattern: '%presiding%officer%' }));
+      if (!booked) {
+        Alert.alert('Not assigned', 'No Election Chair / Presiding Officer is booked for this meeting yet.');
+        return;
+      }
+      const { userId: bookedUserId, userName: bookedUserName } = booked;
+      if (agendaAssigneeInSync(agendaItem, bookedUserId, bookedUserName)) return;
+
+      const { error } = await supabase
+        .from('meeting_agenda_items')
+        .update({ assigned_user_id: bookedUserId, assigned_user_name: bookedUserName })
+        .eq('id', agendaItem.id);
+
+      if (error) {
+        console.error('Error auto-filling Election Chair:', error);
+        Alert.alert('Error', 'Failed to update Election Chair / Presiding Officer');
+        return;
+      }
+
+      setAgendaItems((items) =>
+        items.map((i) =>
+          i.id === agendaItem.id
+            ? { ...i, assigned_user_id: bookedUserId, assigned_user_name: bookedUserName }
+            : i
+        )
+      );
+    } catch (e) {
+      console.error('Error auto-filling Election Chair:', e);
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setAutoFillItemId(null);
+    }
   };
 
   /** Save immediately when user presses Done/Enter (onBlur alone misses submit on some platforms). */
@@ -3503,6 +3953,16 @@ export default function AgendaEditor() {
           await autoFillGrammarianCornerDailyHighlights(item);
         } else if (s.includes('prepared speeches')) {
           await autoFillPreparedSpeechesFromPathway(item);
+        } else if (isDebateSection(item)) {
+          await autoFillDebateModerator(item);
+        } else if (isMomentsOfTruthSection(item)) {
+          await autoFillMotFacilitator(item);
+        } else if (isExcommInstallationSectionName(item.section_name)) {
+          await autoFillInstallingOfficer(item);
+        } else if (isTallTalesSectionName(item.section_name)) {
+          await autoFillTallTalesSessionChair(item);
+        } else if (isClubOfficerElectionSectionName(item.section_name)) {
+          await autoFillElectionChair(item);
         }
       }
 
@@ -3828,9 +4288,28 @@ export default function AgendaEditor() {
         ) : null}
         <View style={styles.titleContainer}>
           <View style={styles.titleWithTags}>
-            <Text style={[styles.sectionTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
-              {item.section_name}
-            </Text>
+            {isDummyAgendaSection(item) ? (
+              <TextInput
+                style={[
+                  styles.sectionTitleInput,
+                  {
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                    backgroundColor: theme.colors.background,
+                  },
+                ]}
+                value={item.section_name}
+                onChangeText={(text) => updateSectionName(item.id, text)}
+                onBlur={() => saveSectionName(item.id, item.section_name)}
+                placeholder="Section title"
+                placeholderTextColor={theme.colors.textSecondary}
+                maxFontSizeMultiplier={1.3}
+              />
+            ) : (
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
+                {item.section_name}
+              </Text>
+            )}
             {getSectionTypeTag(item) && (
               <View style={[styles.sectionTypeTag, {
                 backgroundColor: getSectionTypeTag(item)!.bgColor,
@@ -4007,7 +4486,7 @@ export default function AgendaEditor() {
                 </View>
               )}
 
-              {item.is_role_based && (
+              {item.is_role_based && !isStructuredAgendaSection(item) && (
                 <>
                   {!item.section_name.toLowerCase().includes('voting') &&
                    !item.section_name.toLowerCase().includes('prepared speeches') &&
@@ -4385,6 +4864,7 @@ export default function AgendaEditor() {
                       onPress={() => {
                         setSelectedItemId(item.id);
                         setTimerModalVisible(true);
+                        void loadClubMembers();
                       }}
                     >
                       <View style={styles.tagTeamAssignmentHeader}>
@@ -4433,6 +4913,7 @@ export default function AgendaEditor() {
                       onPress={() => {
                         setSelectedItemId(item.id);
                         setAhCounterModalVisible(true);
+                        void loadClubMembers();
                       }}
                     >
                       <View style={styles.tagTeamAssignmentHeader}>
@@ -4481,6 +4962,7 @@ export default function AgendaEditor() {
                       onPress={() => {
                         setSelectedItemId(item.id);
                         setGrammarianModalVisible(true);
+                        void loadClubMembers();
                       }}
                     >
                       <View style={styles.tagTeamAssignmentHeader}>
@@ -4659,32 +5141,9 @@ export default function AgendaEditor() {
                 </View>
               )}
 
-              {item.section_name !== 'Grammarian Corner' && (
+              {item.section_name !== 'Grammarian Corner' && !isStructuredAgendaSection(item) && (
                 <View style={styles.notesSection}>
-                  {(item.section_name.toLowerCase().includes('meet and greet') ||
-                    item.section_name.toLowerCase().includes('call to order') ||
-                    item.section_name.toLowerCase().includes('presiding officer address') ||
-                    item.section_name.toLowerCase().includes('toastmaster of the day') ||
-                    item.section_name.toLowerCase().includes('general evaluator opening') ||
-                    item.section_name.toLowerCase().includes('quiz session') ||
-                    item.section_name.toLowerCase().includes('grammarian report') ||
-                    item.section_name.toLowerCase().includes('general evaluator feedback') ||
-                    item.section_name.toLowerCase().includes('table topics session') ||
-                    item.section_name.toLowerCase().includes('ah counter report') ||
-                    item.section_name.toLowerCase().includes('timer report') ||
-                    item.section_name.toLowerCase().includes('voting') ||
-                    item.section_name.toLowerCase().includes('awards') ||
-                    item.section_name.toLowerCase().includes('closing remarks') ||
-                    (item.section_name.toLowerCase().includes('tmod') &&
-                      item.section_name.toLowerCase().includes('theme') &&
-                      (item.section_name.toLowerCase().includes('continue') ||
-                        item.section_name.toLowerCase().includes('continues'))) ||
-                    item.section_name.toLowerCase().includes('tmod closing') ||
-                    item.section_name.toLowerCase().includes('listener') ||
-                    item.section_name.toLowerCase().includes('tag team') ||
-                    item.section_name.toLowerCase().includes('prepared speeches') ||
-                    (item.section_name.toLowerCase().includes('speech') &&
-                      item.section_name.toLowerCase().includes('eval'))) ? (
+                  {usesMeetAndGreetDescriptionEditor(item) ? (
                     <>
                       {item.custom_notes ? (
                         editingItem === item.id ? (
@@ -4910,6 +5369,7 @@ export default function AgendaEditor() {
                                       setSelectedGeSubRole(subRole);
                                       setSearchQuery('');
                                       setGeSubRoleModalVisible(true);
+                                      void loadClubMembers();
                                     }}
                                     style={[styles.assignmentButton, {
                                       backgroundColor: theme.colors.background,
@@ -4960,6 +5420,558 @@ export default function AgendaEditor() {
                     </View>
                   )}
                 </>
+              )}
+
+              {isDebateSection(item) && (
+                <View style={styles.notesSection}>
+                  {item.custom_notes ? (
+                    editingItem === item.id ? (
+                      <>
+                        <TextInput
+                          style={[
+                            styles.notesInput,
+                            {
+                              color: theme.colors.text,
+                              backgroundColor: theme.colors.background,
+                              borderColor: theme.colors.border,
+                            },
+                          ]}
+                          value={item.custom_notes || ''}
+                          onChangeText={(text) => updateCustomNotes(item.id, text)}
+                          onBlur={() => saveCustomNotes(item.id, item.custom_notes || '')}
+                          placeholder="Add notes or special instructions..."
+                          placeholderTextColor={theme.colors.textSecondary}
+                          multiline
+                          numberOfLines={3}
+                        />
+                        <View style={styles.meetAndGreetActionsRow}>
+                          <TouchableOpacity
+                            onPress={() => saveCustomNotes(item.id, item.custom_notes || '')}
+                            style={[
+                              styles.meetAndGreetEditButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <Save size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Save
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => resetCustomNotes(item.id)}
+                            style={[styles.meetAndGreetAutoButton, { borderColor: theme.colors.border }]}
+                            activeOpacity={0.8}
+                          >
+                            <Zap size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Auto
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <Text
+                          style={[styles.meetAndGreetDescriptionText, { color: theme.colors.textSecondary }]}
+                          maxFontSizeMultiplier={1.3}
+                        >
+                          {item.custom_notes || 'No description available'}
+                        </Text>
+                        <View style={styles.meetAndGreetActionsRow}>
+                          <TouchableOpacity
+                            onPress={() => setEditingItem(item.id)}
+                            style={[
+                              styles.meetAndGreetEditButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <PencilLine size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Edit
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => resetCustomNotes(item.id)}
+                            style={[
+                              styles.meetAndGreetAutoButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <Zap size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Auto
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <Text
+                        style={[styles.meetAndGreetDescriptionText, { color: theme.colors.textSecondary }]}
+                        maxFontSizeMultiplier={1.3}
+                      >
+                        {item.section_description || 'No description available'}
+                      </Text>
+                      <View style={styles.meetAndGreetActionsRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            updateCustomNotes(item.id, item.section_description || '');
+                            setEditingItem(item.id);
+                          }}
+                          style={[
+                            styles.meetAndGreetEditButton,
+                            { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <PencilLine size={18} color={theme.colors.primary} />
+                          <Text
+                            style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                            maxFontSizeMultiplier={1.2}
+                          >
+                            Edit
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => resetCustomNotes(item.id)}
+                          style={[
+                            styles.meetAndGreetAutoButton,
+                            { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Zap size={18} color={theme.colors.primary} />
+                          <Text
+                            style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                            maxFontSizeMultiplier={1.2}
+                          >
+                            Auto
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
+                  <DebateAgendaSectionEditor
+                    itemId={item.id}
+                    debateAgendaRaw={item.debate_agenda}
+                    moderatorName={item.assigned_user_name}
+                    colors={{
+                      text: theme.colors.text,
+                      textSecondary: theme.colors.textSecondary,
+                      primary: theme.colors.primary,
+                      background: theme.colors.background,
+                      surface: theme.colors.surface,
+                      border: theme.colors.border,
+                    }}
+                    autoFillLoading={autoFillItemId === item.id}
+                    onOpenModeratorPicker={() => openAssignmentModal(item.id)}
+                    onOpenSpeakerPicker={(team, slot) => openDebateSpeakerPicker(item.id, team, slot)}
+                    onAutoFillModerator={() => autoFillDebateModerator(item)}
+                    onSave={(payload) => saveDebateAgenda(item.id, payload)}
+                  />
+                </View>
+              )}
+
+              {isMomentsOfTruthSection(item) && (
+                <View style={styles.notesSection}>
+                  {item.custom_notes ? (
+                    editingItem === item.id ? (
+                      <>
+                        <TextInput
+                          style={[
+                            styles.notesInput,
+                            {
+                              color: theme.colors.text,
+                              backgroundColor: theme.colors.background,
+                              borderColor: theme.colors.border,
+                            },
+                          ]}
+                          value={item.custom_notes || ''}
+                          onChangeText={(text) => updateCustomNotes(item.id, text)}
+                          onBlur={() => saveCustomNotes(item.id, item.custom_notes || '')}
+                          placeholder="Add notes or special instructions..."
+                          placeholderTextColor={theme.colors.textSecondary}
+                          multiline
+                          numberOfLines={3}
+                        />
+                        <View style={styles.meetAndGreetActionsRow}>
+                          <TouchableOpacity
+                            onPress={() => saveCustomNotes(item.id, item.custom_notes || '')}
+                            style={[
+                              styles.meetAndGreetEditButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <Save size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Save
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => resetCustomNotes(item.id)}
+                            style={[styles.meetAndGreetAutoButton, { borderColor: theme.colors.border }]}
+                            activeOpacity={0.8}
+                          >
+                            <Zap size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Auto
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <Text
+                          style={[styles.meetAndGreetDescriptionText, { color: theme.colors.textSecondary }]}
+                          maxFontSizeMultiplier={1.3}
+                        >
+                          {item.custom_notes || 'No description available'}
+                        </Text>
+                        <View style={styles.meetAndGreetActionsRow}>
+                          <TouchableOpacity
+                            onPress={() => setEditingItem(item.id)}
+                            style={[
+                              styles.meetAndGreetEditButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <PencilLine size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Edit
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => resetCustomNotes(item.id)}
+                            style={[
+                              styles.meetAndGreetAutoButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <Zap size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Auto
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <Text
+                        style={[styles.meetAndGreetDescriptionText, { color: theme.colors.textSecondary }]}
+                        maxFontSizeMultiplier={1.3}
+                      >
+                        {item.section_description || 'No description available'}
+                      </Text>
+                      <View style={styles.meetAndGreetActionsRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            updateCustomNotes(item.id, item.section_description || '');
+                            setEditingItem(item.id);
+                          }}
+                          style={[
+                            styles.meetAndGreetEditButton,
+                            { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <PencilLine size={18} color={theme.colors.primary} />
+                          <Text
+                            style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                            maxFontSizeMultiplier={1.2}
+                          >
+                            Edit
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => resetCustomNotes(item.id)}
+                          style={[
+                            styles.meetAndGreetAutoButton,
+                            { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Zap size={18} color={theme.colors.primary} />
+                          <Text
+                            style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                            maxFontSizeMultiplier={1.2}
+                          >
+                            Auto
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
+                  <MomentsOfTruthAgendaSectionEditor
+                    agendaRaw={item.moments_of_truth_agenda}
+                    facilitatorName={item.assigned_user_name}
+                    colors={{
+                      text: theme.colors.text,
+                      textSecondary: theme.colors.textSecondary,
+                      primary: theme.colors.primary,
+                      background: theme.colors.background,
+                      surface: theme.colors.surface,
+                      border: theme.colors.border,
+                    }}
+                    autoFillLoading={autoFillItemId === item.id}
+                    onOpenFacilitatorPicker={() => openAssignmentModal(item.id)}
+                    onAutoFillFacilitator={() => autoFillMotFacilitator(item)}
+                  />
+                </View>
+              )}
+
+              {isExcommInstallationSectionName(item.section_name) && (
+                <View style={styles.notesSection}>
+                  {item.custom_notes ? (
+                    editingItem === item.id ? (
+                      <>
+                        <TextInput
+                          style={[
+                            styles.notesInput,
+                            {
+                              color: theme.colors.text,
+                              backgroundColor: theme.colors.background,
+                              borderColor: theme.colors.border,
+                            },
+                          ]}
+                          value={item.custom_notes || ''}
+                          onChangeText={(text) => updateCustomNotes(item.id, text)}
+                          onBlur={() => saveCustomNotes(item.id, item.custom_notes || '')}
+                          placeholder="Add notes or special instructions..."
+                          placeholderTextColor={theme.colors.textSecondary}
+                          multiline
+                          numberOfLines={3}
+                        />
+                        <View style={styles.meetAndGreetActionsRow}>
+                          <TouchableOpacity
+                            onPress={() => saveCustomNotes(item.id, item.custom_notes || '')}
+                            style={[
+                              styles.meetAndGreetEditButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <Save size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Save
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => resetCustomNotes(item.id)}
+                            style={[styles.meetAndGreetAutoButton, { borderColor: theme.colors.border }]}
+                            activeOpacity={0.8}
+                          >
+                            <Zap size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Auto
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <Text
+                          style={[styles.meetAndGreetDescriptionText, { color: theme.colors.textSecondary }]}
+                          maxFontSizeMultiplier={1.3}
+                        >
+                          {item.custom_notes || 'No description available'}
+                        </Text>
+                        <View style={styles.meetAndGreetActionsRow}>
+                          <TouchableOpacity
+                            onPress={() => setEditingItem(item.id)}
+                            style={[
+                              styles.meetAndGreetEditButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <PencilLine size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Edit
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => resetCustomNotes(item.id)}
+                            style={[
+                              styles.meetAndGreetAutoButton,
+                              { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                            ]}
+                            activeOpacity={0.8}
+                          >
+                            <Zap size={18} color={theme.colors.primary} />
+                            <Text
+                              style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                              maxFontSizeMultiplier={1.2}
+                            >
+                              Auto
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <Text
+                        style={[styles.meetAndGreetDescriptionText, { color: theme.colors.textSecondary }]}
+                        maxFontSizeMultiplier={1.3}
+                      >
+                        {item.section_description || 'No description available'}
+                      </Text>
+                      <View style={styles.meetAndGreetActionsRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            updateCustomNotes(item.id, item.section_description || '');
+                            setEditingItem(item.id);
+                          }}
+                          style={[
+                            styles.meetAndGreetEditButton,
+                            { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <PencilLine size={18} color={theme.colors.primary} />
+                          <Text
+                            style={[styles.meetAndGreetEditText, { color: theme.colors.primary }]}
+                            maxFontSizeMultiplier={1.2}
+                          >
+                            Edit
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => resetCustomNotes(item.id)}
+                          style={[
+                            styles.meetAndGreetAutoButton,
+                            { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <Zap size={18} color={theme.colors.primary} />
+                          <Text
+                            style={[styles.meetAndGreetAutoText, { color: theme.colors.primary }]}
+                            maxFontSizeMultiplier={1.2}
+                          >
+                            Auto
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
+                  <ExcommInstallationAgendaSectionEditor
+                    agendaRaw={item.excomm_installation_agenda}
+                    installingOfficerName={item.assigned_user_name}
+                    colors={{
+                      text: theme.colors.text,
+                      textSecondary: theme.colors.textSecondary,
+                      primary: theme.colors.primary,
+                      background: theme.colors.background,
+                      surface: theme.colors.surface,
+                      border: theme.colors.border,
+                    }}
+                    autoFillLoading={autoFillItemId === item.id}
+                    onOpenInstallingOfficerPicker={() => openAssignmentModal(item.id)}
+                    onAutoFillInstallingOfficer={() => autoFillInstallingOfficer(item)}
+                  />
+                </View>
+              )}
+
+              {isTallTalesSectionName(item.section_name) && (
+                <View style={styles.notesSection}>
+                  <AgendaSectionDescriptionEditor
+                    item={item}
+                    editingItem={editingItem}
+                    setEditingItem={setEditingItem}
+                    updateCustomNotes={updateCustomNotes}
+                    saveCustomNotes={saveCustomNotes}
+                    resetCustomNotes={resetCustomNotes}
+                    theme={theme.colors}
+                    styles={styles}
+                  />
+                  <TallTalesAgendaSectionEditor
+                    agendaRaw={item.tall_tales_agenda}
+                    sessionChairName={item.assigned_user_name}
+                    colors={{
+                      text: theme.colors.text,
+                      textSecondary: theme.colors.textSecondary,
+                      primary: theme.colors.primary,
+                      background: theme.colors.background,
+                      surface: theme.colors.surface,
+                      border: theme.colors.border,
+                    }}
+                    autoFillLoading={autoFillItemId === item.id}
+                    onOpenSessionChairPicker={() => openAssignmentModal(item.id)}
+                    onAutoFillSessionChair={() => autoFillTallTalesSessionChair(item)}
+                  />
+                </View>
+              )}
+
+              {isClubOfficerElectionSectionName(item.section_name) && (
+                <View style={styles.notesSection}>
+                  <AgendaSectionDescriptionEditor
+                    item={item}
+                    editingItem={editingItem}
+                    setEditingItem={setEditingItem}
+                    updateCustomNotes={updateCustomNotes}
+                    saveCustomNotes={saveCustomNotes}
+                    resetCustomNotes={resetCustomNotes}
+                    theme={theme.colors}
+                    styles={styles}
+                  />
+                  <ClubOfficerElectionAgendaSectionEditor
+                    agendaRaw={item.club_officer_election_agenda}
+                    electionChairName={item.assigned_user_name}
+                    colors={{
+                      text: theme.colors.text,
+                      textSecondary: theme.colors.textSecondary,
+                      primary: theme.colors.primary,
+                      background: theme.colors.background,
+                      surface: theme.colors.surface,
+                      border: theme.colors.border,
+                    }}
+                    autoFillLoading={autoFillItemId === item.id}
+                    onOpenElectionChairPicker={() => openAssignmentModal(item.id)}
+                    onAutoFillElectionChair={() => autoFillElectionChair(item)}
+                  />
+                </View>
               )}
 
               {item.section_name.toLowerCase().includes('prepared speeches') && (
@@ -6308,7 +7320,9 @@ export default function AgendaEditor() {
           <View style={[styles.modalContent, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             <View style={[styles.modalHeader, { borderBottomColor: theme.colors.border }]}>
               <Text style={[styles.modalTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>
-                Assign Role
+                {debateSpeakerPicker
+                  ? `Assign Team ${debateSpeakerPicker.team === 'team_a' ? 'A' : 'B'} Speaker ${debateSpeakerPicker.slot}`
+                  : 'Assign Role'}
               </Text>
               <TouchableOpacity onPress={closeAssignmentModal} style={styles.closeButton}>
                 <X size={24} color={theme.colors.text} />
@@ -6330,7 +7344,12 @@ export default function AgendaEditor() {
             </View>
 
             <ScrollView style={styles.membersList} showsVerticalScrollIndicator={false}>
-              {selectedItemId && agendaItems.find(item => item.id === selectedItemId)?.assigned_user_name && (
+              {selectedItemId && (() => {
+                const item = agendaItems.find((i) => i.id === selectedItemId);
+                const assignedName = debateSpeakerPicker && item
+                  ? debateSpeakerName(item, debateSpeakerPicker)
+                  : item?.assigned_user_name;
+                return assignedName ? (
                 <View style={styles.unassignSection}>
                   <TouchableOpacity
                     onPress={unassignMember}
@@ -6345,7 +7364,8 @@ export default function AgendaEditor() {
                     <X size={18} color="#dc2626" />
                   </TouchableOpacity>
                 </View>
-              )}
+                ) : null;
+              })()}
 
               <View style={[styles.customNameSection, { borderBottomColor: theme.colors.border }]}>
                 <Text style={[styles.modalFormSectionLabel, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
@@ -6377,11 +7397,7 @@ export default function AgendaEditor() {
                   Club Members:
                 </Text>
               </View>
-              {clubMembers
-                .filter(member =>
-                  member.full_name.toLowerCase().includes(searchQuery.toLowerCase())
-                )
-                .map(member => (
+              {filterClubMembersBySearch(clubMembers, searchQuery).map(member => (
                   <TouchableOpacity
                     key={member.id}
                     onPress={() => assignMember(member.id, member.full_name)}
@@ -6699,11 +7715,7 @@ export default function AgendaEditor() {
                   Club Members:
                 </Text>
               </View>
-              {clubMembers
-                .filter(member =>
-                  member.full_name.toLowerCase().includes(searchQuery.toLowerCase())
-                )
-                .map(member => (
+              {filterClubMembersBySearch(clubMembers, searchQuery).map(member => (
                   <TouchableOpacity
                     key={member.id}
                     onPress={() => assignSergeantAtArms(member.id, member.full_name)}
@@ -6773,11 +7785,7 @@ export default function AgendaEditor() {
                 </Text>
                 <UserPlus size={18} color={theme.colors.primary} />
               </TouchableOpacity>
-              {clubMembers
-                .filter(member =>
-                  member.full_name.toLowerCase().includes(searchQuery.toLowerCase())
-                )
-                .map(member => (
+              {filterClubMembersBySearch(clubMembers, searchQuery).map(member => (
                   <TouchableOpacity
                     key={member.id}
                     onPress={() => assignTimer(member.id, member.full_name)}
@@ -6847,11 +7855,7 @@ export default function AgendaEditor() {
                 </Text>
                 <UserPlus size={18} color={theme.colors.primary} />
               </TouchableOpacity>
-              {clubMembers
-                .filter(member =>
-                  member.full_name.toLowerCase().includes(searchQuery.toLowerCase())
-                )
-                .map(member => (
+              {filterClubMembersBySearch(clubMembers, searchQuery).map(member => (
                   <TouchableOpacity
                     key={member.id}
                     onPress={() => assignAhCounter(member.id, member.full_name)}
@@ -6921,11 +7925,7 @@ export default function AgendaEditor() {
                 </Text>
                 <UserPlus size={18} color={theme.colors.primary} />
               </TouchableOpacity>
-              {clubMembers
-                .filter(member =>
-                  member.full_name.toLowerCase().includes(searchQuery.toLowerCase())
-                )
-                .map(member => (
+              {filterClubMembersBySearch(clubMembers, searchQuery).map(member => (
                   <TouchableOpacity
                     key={member.id}
                     onPress={() => assignGrammarian(member.id, member.full_name)}
@@ -6983,11 +7983,7 @@ export default function AgendaEditor() {
                   Club Members:
                 </Text>
               </View>
-              {clubMembers
-                .filter(member =>
-                  member.full_name.toLowerCase().includes(searchQuery.toLowerCase())
-                )
-                .map(member => (
+              {filterClubMembersBySearch(clubMembers, searchQuery).map(member => (
                   <TouchableOpacity
                     key={member.id}
                     style={[styles.memberItem, { borderBottomColor: theme.colors.border }]}
@@ -7381,6 +8377,16 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  sectionTitleInput: {
+    flex: 1,
+    minWidth: 120,
+    fontSize: 16,
+    fontWeight: '600',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
   },
   sectionTypeTag: {
     paddingVertical: 3,

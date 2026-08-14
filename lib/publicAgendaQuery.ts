@@ -47,6 +47,11 @@ export type PublicAgendaItemRow = {
   grammarian_user_name: string | null;
   role_details: Record<string, unknown> | null;
   prepared_speeches_agenda: unknown;
+  debate_agenda?: unknown;
+  moments_of_truth_agenda?: unknown;
+  excomm_installation_agenda?: unknown;
+  tall_tales_agenda?: unknown;
+  club_officer_election_agenda?: unknown;
   educational_topic: string | null;
   custom_notes: string | null;
 };
