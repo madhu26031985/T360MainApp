@@ -21,6 +21,11 @@ import {
 } from '@/lib/clubOfficerElectionAgendaParse';
 import type { PublicAgendaItemRow } from '@/lib/publicAgendaQuery';
 
+/** Tagline / edited description for public agenda cards (custom_notes overrides template text). */
+export function publicAgendaPrimaryDescription(item: PublicAgendaItemRow): string {
+  return (item.custom_notes?.trim() || item.section_description?.trim() || '');
+}
+
 export function formatPublicAgendaMeetingDate(iso: string | undefined): string {
   if (!iso) return '';
   try {
@@ -142,8 +147,9 @@ export function publicAgendaRoleDetailLines(rd: Record<string, unknown> | null):
  */
 export function buildMinimalAgendaDescriptionLines(item: PublicAgendaItemRow): string[] {
   const out: string[] = [];
-  if (item.section_description?.trim()) {
-    out.push(item.section_description.trim());
+  const primary = publicAgendaPrimaryDescription(item);
+  if (primary) {
+    out.push(primary);
   }
   const rd =
     item.role_details && typeof item.role_details === 'object'
@@ -241,9 +247,6 @@ export function buildMinimalAgendaDescriptionLines(item: PublicAgendaItemRow): s
     }
     if (s.evaluator_name?.trim()) block.push(`Evaluator: ${s.evaluator_name.trim()}`);
     out.push(block.join('\n'));
-  }
-  if (item.custom_notes?.trim()) {
-    out.push(item.custom_notes.trim());
   }
   return out;
 }

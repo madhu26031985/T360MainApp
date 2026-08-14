@@ -18,8 +18,11 @@ import {
   formatPublicAgendaMeetingDate,
   grammarianCornerLinesFromRoleDetails,
   preparedSlotsForPublic,
+  publicAgendaPrimaryDescription,
   publicAgendaRoleDetailLines,
 } from '@/lib/publicAgendaFormat';
+import { filledDebateSpeakerSlots, parseDebateAgenda } from '@/lib/debateAgendaParse';
+import { parseMomentsOfTruthAgenda, type MomentsOfTruthSegment } from '@/lib/momentsOfTruthAgendaParse';
 import type { PublicAgendaSkinId } from '@/lib/publicAgendaSkin';
 import type { PublicAgendaItemRow, PublicAgendaPayload } from '@/lib/publicAgendaQuery';
 
@@ -114,6 +117,109 @@ function formatMinimalDurationWords(minutes: number | null | undefined): string 
 
 function sectionNameLower(sectionName: string): string {
   return (sectionName || '').toLowerCase();
+}
+
+function isDebatePublicSection(sectionName: string): boolean {
+  return sectionNameLower(sectionName).trim() === 'debate';
+}
+
+function isMomentsOfTruthPublicSection(sectionName: string): boolean {
+  return sectionNameLower(sectionName).trim() === 'moments of truth';
+}
+
+type MinimalDocInkLocal = { ink: string; inkMuted: string; inkSoft: string };
+
+function MinimalAgendaSegmentWell({
+  segments,
+  docInk,
+  borderColor,
+  wellBg,
+}: {
+  segments: readonly MomentsOfTruthSegment[];
+  docInk: MinimalDocInkLocal;
+  borderColor: string;
+  wellBg: string;
+}) {
+  if (!segments.length) return null;
+  return (
+    <View style={[styles.minItemInnerWell, { borderColor, backgroundColor: wellBg, marginTop: 12 }]}>
+      {segments.map((segment, index) => (
+        <View
+          key={segment.order}
+          style={[
+            styles.minStructuredSegmentRow,
+            index < segments.length - 1 && { borderBottomColor: borderColor, borderBottomWidth: StyleSheet.hairlineWidth },
+          ]}
+        >
+          <Text style={[styles.minStructuredSegmentDuration, { color: docInk.inkMuted }]} maxFontSizeMultiplier={1.05}>
+            {segment.duration_minutes} min
+          </Text>
+          <View style={styles.minStructuredSegmentTextWrap}>
+            <Text style={[styles.minStructuredSegmentTitle, { color: docInk.ink }]} maxFontSizeMultiplier={1.05}>
+              {segment.title}
+            </Text>
+            {segment.description?.trim() ? (
+              <Text style={[styles.minStructuredSegmentDesc, { color: docInk.inkMuted }]} maxFontSizeMultiplier={1.05}>
+                {segment.description.trim()}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function MinimalDebateStructuredBlock({
+  item,
+  docInk,
+  borderColor,
+  wellBg,
+}: {
+  item: PublicAgendaItemRow;
+  docInk: MinimalDocInkLocal;
+  borderColor: string;
+  wellBg: string;
+}) {
+  const debate = parseDebateAgenda(item.debate_agenda);
+  const teamDefs = [
+    ['team_a', debate.topic_team_a, 'Team A'] as const,
+    ['team_b', debate.topic_team_b, 'Team B'] as const,
+  ];
+  const teamsWithSpeakers = teamDefs.filter(
+    ([teamKey]) => filledDebateSpeakerSlots(debate[teamKey]).length > 0
+  );
+
+  return (
+    <View style={styles.minStructuredDebateBlock}>
+      <Text style={[styles.minStructuredDebateTopics, { color: docInk.ink }]} maxFontSizeMultiplier={1.1}>
+        {debate.topic_team_a} vs {debate.topic_team_b}
+      </Text>
+      {teamsWithSpeakers.length > 0 ? (
+        <View style={styles.minStructuredDebateTeamsRow}>
+          {teamsWithSpeakers.map(([teamKey, topic, label]) => (
+            <View
+              key={teamKey}
+              style={[styles.minItemInnerWell, { borderColor, backgroundColor: wellBg, flex: 1, minWidth: 200 }]}
+            >
+              <Text style={[styles.minStructuredDebateTeamTitle, { color: docInk.ink }]} maxFontSizeMultiplier={1.05}>
+                {label} — {topic}
+              </Text>
+              {filledDebateSpeakerSlots(debate[teamKey]).map((slot, index) => (
+                <Text
+                  key={`${teamKey}-${slot.slot}`}
+                  style={[styles.minStructuredDebateSpeakerLine, { color: docInk.inkMuted }]}
+                  maxFontSizeMultiplier={1.05}
+                >
+                  {index + 1}. {slot.speaker_name!.trim()}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 function agendaRoleDetails(item: PublicAgendaItemRow): Record<string, unknown> | null {
@@ -431,6 +537,9 @@ function minimalCardDescriptionPreview(item: PublicAgendaItemRow, meetingTheme?:
       .replace(/\n+/g, ' ')
       .replace(/\s{2,}/g, ' ')
       .trim();
+
+  const primaryDesc = publicAgendaPrimaryDescription(item);
+  if (primaryDesc) return normalize(primaryDesc);
 
   if (filtered.length > 0) return normalize(filtered[0]!);
   const fallback = item.section_description?.trim() || '';
@@ -845,14 +954,18 @@ function MinimalAgendaItemCard({
       ? (speechEvaluationFallbackSlots ?? [])
       : [];
   const evalShapesToRender = evalShape ? [evalShape] : evalFallbackShapes;
+  const isDebateSection = isDebatePublicSection(item.section_name);
+  const isMotSection = isMomentsOfTruthPublicSection(item.section_name);
+  const motSegments = isMotSection ? parseMomentsOfTruthAgenda(item.moments_of_truth_agenda).segments : [];
+  const hasStructuredDebateOrMot = isDebateSection || (isMotSection && motSegments.length > 0);
 
-  const hasStackAbovePrepared = showDescPreview || showThemeStack;
+  const hasStackAbovePrepared = showDescPreview || showThemeStack || hasStructuredDebateOrMot;
   const preparedSlotGapTop = (idx: number) =>
     idx > 0 ? 10 : hasStackAbovePrepared ? 12 : 0;
   const evalWellGapTop =
     preparedSlots.length > 0 ? 10 : hasStackAbovePrepared ? 12 : 0;
 
-  const hasContentBeforeKeynote = showThemeStack || preparedSlots.length > 0 || evalShapesToRender.length > 0;
+  const hasContentBeforeKeynote = showThemeStack || preparedSlots.length > 0 || evalShapesToRender.length > 0 || hasStructuredDebateOrMot;
   const hasInnerStack = hasContentBeforeKeynote || Boolean(keynoteTitle);
 
   return (
@@ -897,6 +1010,22 @@ function MinimalAgendaItemCard({
         >
           {descPreview}
         </Text>
+      ) : null}
+      {isDebateSection ? (
+        <MinimalDebateStructuredBlock
+          item={item}
+          docInk={docInk}
+          borderColor={minimalInnerWellBorder}
+          wellBg={minimalInnerWellBg}
+        />
+      ) : null}
+      {isMotSection ? (
+        <MinimalAgendaSegmentWell
+          segments={motSegments}
+          docInk={docInk}
+          borderColor={minimalInnerWellBorder}
+          wellBg={minimalInnerWellBg}
+        />
       ) : null}
       {grammarianLines.map((line, idx) => (
         (() => {
@@ -1608,8 +1737,51 @@ function VibrantAgendaItemCard({
         {item.section_icon ? <Text style={styles.vibCardSimpleIcon}>{item.section_icon}</Text> : null}
         <Text style={[styles.vibCardSimpleTitle, { color: cardText }]}>{item.section_name}</Text>
       </View>
-      {item.section_description ? (
-        <Text style={[styles.vibCardSimpleDesc, { color: cardMuted }]}>{item.section_description}</Text>
+      {item.section_description || item.custom_notes ? (
+        <Text style={[styles.vibCardSimpleDesc, { color: cardMuted }]}>
+          {publicAgendaPrimaryDescription(item) || item.section_description}
+        </Text>
+      ) : null}
+      {isDebatePublicSection(item.section_name) ? (
+        <View style={{ marginTop: 8, gap: 8 }}>
+          {(() => {
+            const debate = parseDebateAgenda(item.debate_agenda);
+            return (
+              <>
+                <Text style={[styles.vibCardSimpleLine, { color: cardText, marginTop: 0 }]}>
+                  {debate.topic_team_a} vs {debate.topic_team_b}
+                </Text>
+                {(['team_a', 'team_b'] as const).map((teamKey) => {
+                  const filled = filledDebateSpeakerSlots(debate[teamKey]);
+                  if (!filled.length) return null;
+                  const topic = teamKey === 'team_a' ? debate.topic_team_a : debate.topic_team_b;
+                  const label = teamKey === 'team_a' ? 'Team A' : 'Team B';
+                  return (
+                    <View key={teamKey} style={[styles.vibInnerWell, { borderColor: cardBorder }]}>
+                      <Text style={[styles.vibInnerPerson, { color: cardText }]}>
+                        {label} — {topic}
+                      </Text>
+                      {filled.map((slot, index) => (
+                        <Text key={slot.slot} style={[styles.vibInnerMeta, { color: cardMuted }]}>
+                          {index + 1}. {slot.speaker_name!.trim()}
+                        </Text>
+                      ))}
+                    </View>
+                  );
+                })}
+              </>
+            );
+          })()}
+        </View>
+      ) : null}
+      {isMomentsOfTruthPublicSection(item.section_name) ? (
+        <View style={[styles.vibInnerWell, { borderColor: cardBorder, marginTop: 8 }]}>
+          {parseMomentsOfTruthAgenda(item.moments_of_truth_agenda).segments.map((segment) => (
+            <Text key={segment.order} style={[styles.vibInnerMeta, { color: cardMuted }]}>
+              {segment.duration_minutes} min — {segment.title}: {segment.description}
+            </Text>
+          ))}
+        </View>
       ) : null}
       {item.assigned_user_name ? (
         <Text style={[styles.vibCardSimpleLine, { color: cardMuted }]}>
@@ -2353,6 +2525,67 @@ const styles = StyleSheet.create({
     lineHeight: IS_MOBILE ? 19 : 17,
     fontWeight: '700',
     textAlign: 'center',
+    letterSpacing: MINIMAL_AGENDA_BODY_TRACKING,
+  },
+  minStructuredDebateBlock: {
+    marginTop: 12,
+    gap: 10,
+  },
+  minStructuredDebateTopics: {
+    fontFamily: MINIMAL_AGENDA_FONT_FAMILY,
+    fontSize: ms(IS_MOBILE ? 14 : 13),
+    fontWeight: '700',
+    lineHeight: IS_MOBILE ? 20 : 18,
+    letterSpacing: MINIMAL_AGENDA_HEADING_TRACKING,
+  },
+  minStructuredDebateTeamsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  minStructuredDebateTeamTitle: {
+    fontFamily: MINIMAL_AGENDA_FONT_FAMILY,
+    fontSize: ms(IS_MOBILE ? 13 : 12),
+    fontWeight: '700',
+    lineHeight: IS_MOBILE ? 18 : 16,
+    marginBottom: 6,
+    letterSpacing: MINIMAL_AGENDA_HEADING_TRACKING,
+  },
+  minStructuredDebateSpeakerLine: {
+    fontFamily: MINIMAL_AGENDA_FONT_FAMILY,
+    fontSize: ms(IS_MOBILE ? 13 : 12),
+    lineHeight: IS_MOBILE ? 19 : 17,
+    letterSpacing: MINIMAL_AGENDA_BODY_TRACKING,
+  },
+  minStructuredSegmentRow: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 10,
+    alignItems: 'flex-start',
+  },
+  minStructuredSegmentDuration: {
+    fontFamily: MINIMAL_AGENDA_FONT_FAMILY,
+    fontSize: ms(IS_MOBILE ? 12 : 11),
+    fontWeight: '700',
+    minWidth: 44,
+    lineHeight: IS_MOBILE ? 17 : 15,
+    letterSpacing: MINIMAL_AGENDA_BODY_TRACKING,
+  },
+  minStructuredSegmentTextWrap: {
+    flex: 1,
+    gap: 4,
+  },
+  minStructuredSegmentTitle: {
+    fontFamily: MINIMAL_AGENDA_FONT_FAMILY,
+    fontSize: ms(IS_MOBILE ? 13 : 12),
+    fontWeight: '700',
+    lineHeight: IS_MOBILE ? 18 : 16,
+    letterSpacing: MINIMAL_AGENDA_HEADING_TRACKING,
+  },
+  minStructuredSegmentDesc: {
+    fontFamily: MINIMAL_AGENDA_FONT_FAMILY,
+    fontSize: ms(IS_MOBILE ? 13 : 12),
+    lineHeight: IS_MOBILE ? 19 : 17,
     letterSpacing: MINIMAL_AGENDA_BODY_TRACKING,
   },
   minItemFooterRow: {
