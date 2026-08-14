@@ -420,6 +420,21 @@ function minimalAssignedHeading(): string {
   return 'Assigned :';
 }
 
+/** Footer assignee label for structured / role-based public agenda sections. */
+function minimalAssignedHeadingForSection(sectionName: string): string {
+  if (isMomentsOfTruthPublicSection(sectionName)) return 'MOT Facilitator :';
+  if (isDebatePublicSection(sectionName)) return 'Moderator :';
+  if (isExcommInstallationSectionName(sectionName)) return 'Installing Officer :';
+  if (isTallTalesSectionName(sectionName)) return 'Session Chair :';
+  if (isClubOfficerElectionSectionName(sectionName)) return 'Election Chair :';
+  return minimalAssignedHeading();
+}
+
+function showsPublicAssigneeRow(item: PublicAgendaItemRow): boolean {
+  if (item.assigned_user_name?.trim()) return true;
+  return minimalAssignedHeadingForSection(item.section_name) !== minimalAssignedHeading();
+}
+
 function isPreparedSpeechesMinimalSection(sectionName: string): boolean {
   return sectionNameLower(sectionName).includes('prepared speech');
 }
@@ -549,6 +564,7 @@ function lineLabelForMinimalFooterRow(item: PublicAgendaItemRow, line: string): 
 }
 
 function minimalFooterRows(item: PublicAgendaItemRow): { heading: string; name: string }[] {
+  const assignedHeading = minimalAssignedHeadingForSection(item.section_name);
   if (isMeetAndGreetSection(item.section_name)) {
     return [{ heading: minimalAssignedHeading(), name: 'All' }];
   }
@@ -599,10 +615,10 @@ function minimalFooterRows(item: PublicAgendaItemRow): { heading: string; name: 
         continue;
       }
     }
-    out.push({ heading: minimalAssignedHeading(), name: line });
+    out.push({ heading: assignedHeading, name: line });
   }
   if (out.length === 0) {
-    return [{ heading: minimalAssignedHeading(), name: 'TBA' }];
+    return [{ heading: assignedHeading, name: 'TBA' }];
   }
   return out;
 }
@@ -1018,10 +1034,11 @@ function MinimalAgendaItemCard({
   const descPreview = minimalCardDescriptionPreview(item, meetingTheme).trim();
   const footerRows = minimalFooterRows(item);
   const durationWords = formatMinimalDurationWords(getPublicDisplayDurationMinutes(item));
+  const assignedHeading = minimalAssignedHeadingForSection(item.section_name);
   const visibleFooterRows = footerRows.filter(
     (row) =>
       !(
-        row.heading.trim() === minimalAssignedHeading().trim() &&
+        row.heading.trim() === assignedHeading.trim() &&
         row.name.trim().toUpperCase() === 'TBA' &&
         shouldSuppressAssignedTba(item.section_name)
       )
@@ -1866,9 +1883,12 @@ function VibrantAgendaItemCard({
           cardBorder={cardBorder}
         />
       ) : null}
-      {item.assigned_user_name ? (
+      {showsPublicAssigneeRow(item) ? (
         <Text style={[styles.vibCardSimpleLine, { color: cardMuted }]}>
-          Assigned : <Text style={[styles.vibCardSimpleStrong, { color: cardText }]}>{item.assigned_user_name}</Text>
+          {minimalAssignedHeadingForSection(item.section_name)}{' '}
+          <Text style={[styles.vibCardSimpleStrong, { color: cardText }]}>
+            {item.assigned_user_name || 'TBA'}
+          </Text>
         </Text>
       ) : null}
       {preparedSlots.map((slot) => slotBlock(slot, 'prepared'))}
