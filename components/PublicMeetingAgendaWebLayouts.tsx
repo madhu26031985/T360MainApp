@@ -22,7 +22,16 @@ import {
   publicAgendaRoleDetailLines,
 } from '@/lib/publicAgendaFormat';
 import { filledDebateSpeakerSlots, parseDebateAgenda } from '@/lib/debateAgendaParse';
-import { parseMomentsOfTruthAgenda, type MomentsOfTruthSegment } from '@/lib/momentsOfTruthAgendaParse';
+import { parseMomentsOfTruthAgenda } from '@/lib/momentsOfTruthAgendaParse';
+import {
+  isExcommInstallationSectionName,
+  parseExcommInstallationAgenda,
+} from '@/lib/excommInstallationAgendaParse';
+import { isTallTalesSectionName, parseTallTalesAgenda } from '@/lib/tallTalesAgendaParse';
+import {
+  isClubOfficerElectionSectionName,
+  parseClubOfficerElectionAgenda,
+} from '@/lib/clubOfficerElectionAgendaParse';
 import type { PublicAgendaSkinId } from '@/lib/publicAgendaSkin';
 import type { PublicAgendaItemRow, PublicAgendaPayload } from '@/lib/publicAgendaQuery';
 
@@ -127,6 +136,95 @@ function isMomentsOfTruthPublicSection(sectionName: string): boolean {
   return sectionNameLower(sectionName).trim() === 'moments of truth';
 }
 
+type PublicAgendaSegment = {
+  order: number;
+  title: string;
+  description: string;
+  duration_minutes: number;
+};
+
+function getPublicStructuredSegments(item: PublicAgendaItemRow): PublicAgendaSegment[] {
+  const name = item.section_name || '';
+  if (isMomentsOfTruthPublicSection(name)) {
+    return parseMomentsOfTruthAgenda(item.moments_of_truth_agenda).segments;
+  }
+  if (isExcommInstallationSectionName(name)) {
+    return parseExcommInstallationAgenda(item.excomm_installation_agenda).segments;
+  }
+  if (isTallTalesSectionName(name)) {
+    return parseTallTalesAgenda(item.tall_tales_agenda).segments;
+  }
+  if (isClubOfficerElectionSectionName(name)) {
+    return parseClubOfficerElectionAgenda(item.club_officer_election_agenda).segments;
+  }
+  return [];
+}
+
+function hasPublicStructuredContent(item: PublicAgendaItemRow): boolean {
+  if (isDebatePublicSection(item.section_name)) return true;
+  return getPublicStructuredSegments(item).length > 0;
+}
+
+function VibrantDebateBlock({
+  item,
+  cardText,
+  cardMuted,
+  cardBorder,
+}: {
+  item: PublicAgendaItemRow;
+  cardText: string;
+  cardMuted: string;
+  cardBorder: string;
+}) {
+  const debate = parseDebateAgenda(item.debate_agenda);
+  return (
+    <View style={{ marginTop: 8, gap: 8 }}>
+      <Text style={[styles.vibCardSimpleLine, { color: cardText, marginTop: 0 }]}>
+        {debate.topic_team_a} vs {debate.topic_team_b}
+      </Text>
+      {(['team_a', 'team_b'] as const).map((teamKey) => {
+        const filled = filledDebateSpeakerSlots(debate[teamKey]);
+        if (!filled.length) return null;
+        const topic = teamKey === 'team_a' ? debate.topic_team_a : debate.topic_team_b;
+        const label = teamKey === 'team_a' ? 'Team A' : 'Team B';
+        return (
+          <View key={teamKey} style={[styles.vibInnerWell, { borderColor: cardBorder }]}>
+            <Text style={[styles.vibInnerPerson, { color: cardText }]}>
+              {label} — {topic}
+            </Text>
+            {filled.map((slot, index) => (
+              <Text key={slot.slot} style={[styles.vibInnerMeta, { color: cardMuted }]}>
+                {index + 1}. {slot.speaker_name!.trim()}
+              </Text>
+            ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function VibrantSegmentBlock({
+  segments,
+  cardMuted,
+  cardBorder,
+}: {
+  segments: readonly PublicAgendaSegment[];
+  cardMuted: string;
+  cardBorder: string;
+}) {
+  if (!segments.length) return null;
+  return (
+    <View style={[styles.vibInnerWell, { borderColor: cardBorder, marginTop: 8 }]}>
+      {segments.map((segment) => (
+        <Text key={segment.order} style={[styles.vibInnerMeta, { color: cardMuted }]}>
+          {segment.duration_minutes} min — {segment.title}: {segment.description}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 type MinimalDocInkLocal = { ink: string; inkMuted: string; inkSoft: string };
 
 function MinimalAgendaSegmentWell({
@@ -135,7 +233,7 @@ function MinimalAgendaSegmentWell({
   borderColor,
   wellBg,
 }: {
-  segments: readonly MomentsOfTruthSegment[];
+  segments: readonly PublicAgendaSegment[];
   docInk: MinimalDocInkLocal;
   borderColor: string;
   wellBg: string;
@@ -955,17 +1053,16 @@ function MinimalAgendaItemCard({
       : [];
   const evalShapesToRender = evalShape ? [evalShape] : evalFallbackShapes;
   const isDebateSection = isDebatePublicSection(item.section_name);
-  const isMotSection = isMomentsOfTruthPublicSection(item.section_name);
-  const motSegments = isMotSection ? parseMomentsOfTruthAgenda(item.moments_of_truth_agenda).segments : [];
-  const hasStructuredDebateOrMot = isDebateSection || (isMotSection && motSegments.length > 0);
+  const structuredSegments = getPublicStructuredSegments(item);
+  const hasStructuredContent = hasPublicStructuredContent(item);
 
-  const hasStackAbovePrepared = showDescPreview || showThemeStack || hasStructuredDebateOrMot;
+  const hasStackAbovePrepared = showDescPreview || showThemeStack || hasStructuredContent;
   const preparedSlotGapTop = (idx: number) =>
     idx > 0 ? 10 : hasStackAbovePrepared ? 12 : 0;
   const evalWellGapTop =
     preparedSlots.length > 0 ? 10 : hasStackAbovePrepared ? 12 : 0;
 
-  const hasContentBeforeKeynote = showThemeStack || preparedSlots.length > 0 || evalShapesToRender.length > 0 || hasStructuredDebateOrMot;
+  const hasContentBeforeKeynote = showThemeStack || preparedSlots.length > 0 || evalShapesToRender.length > 0 || hasStructuredContent;
   const hasInnerStack = hasContentBeforeKeynote || Boolean(keynoteTitle);
 
   return (
@@ -1019,9 +1116,9 @@ function MinimalAgendaItemCard({
           wellBg={minimalInnerWellBg}
         />
       ) : null}
-      {isMotSection ? (
+      {!isDebateSection && structuredSegments.length > 0 ? (
         <MinimalAgendaSegmentWell
-          segments={motSegments}
+          segments={structuredSegments}
           docInk={docInk}
           borderColor={minimalInnerWellBorder}
           wellBg={minimalInnerWellBg}
@@ -1743,45 +1840,14 @@ function VibrantAgendaItemCard({
         </Text>
       ) : null}
       {isDebatePublicSection(item.section_name) ? (
-        <View style={{ marginTop: 8, gap: 8 }}>
-          {(() => {
-            const debate = parseDebateAgenda(item.debate_agenda);
-            return (
-              <>
-                <Text style={[styles.vibCardSimpleLine, { color: cardText, marginTop: 0 }]}>
-                  {debate.topic_team_a} vs {debate.topic_team_b}
-                </Text>
-                {(['team_a', 'team_b'] as const).map((teamKey) => {
-                  const filled = filledDebateSpeakerSlots(debate[teamKey]);
-                  if (!filled.length) return null;
-                  const topic = teamKey === 'team_a' ? debate.topic_team_a : debate.topic_team_b;
-                  const label = teamKey === 'team_a' ? 'Team A' : 'Team B';
-                  return (
-                    <View key={teamKey} style={[styles.vibInnerWell, { borderColor: cardBorder }]}>
-                      <Text style={[styles.vibInnerPerson, { color: cardText }]}>
-                        {label} — {topic}
-                      </Text>
-                      {filled.map((slot, index) => (
-                        <Text key={slot.slot} style={[styles.vibInnerMeta, { color: cardMuted }]}>
-                          {index + 1}. {slot.speaker_name!.trim()}
-                        </Text>
-                      ))}
-                    </View>
-                  );
-                })}
-              </>
-            );
-          })()}
-        </View>
+        <VibrantDebateBlock item={item} cardText={cardText} cardMuted={cardMuted} cardBorder={cardBorder} />
       ) : null}
-      {isMomentsOfTruthPublicSection(item.section_name) ? (
-        <View style={[styles.vibInnerWell, { borderColor: cardBorder, marginTop: 8 }]}>
-          {parseMomentsOfTruthAgenda(item.moments_of_truth_agenda).segments.map((segment) => (
-            <Text key={segment.order} style={[styles.vibInnerMeta, { color: cardMuted }]}>
-              {segment.duration_minutes} min — {segment.title}: {segment.description}
-            </Text>
-          ))}
-        </View>
+      {!isDebatePublicSection(item.section_name) ? (
+        <VibrantSegmentBlock
+          segments={getPublicStructuredSegments(item)}
+          cardMuted={cardMuted}
+          cardBorder={cardBorder}
+        />
       ) : null}
       {item.assigned_user_name ? (
         <Text style={[styles.vibCardSimpleLine, { color: cardMuted }]}>
