@@ -422,11 +422,36 @@ function minimalAssignedHeading(): string {
 
 /** Footer assignee label for structured / role-based public agenda sections. */
 function minimalAssignedHeadingForSection(sectionName: string): string {
+  const s = sectionNameLower(sectionName);
   if (isMomentsOfTruthPublicSection(sectionName)) return 'MOT Facilitator :';
   if (isDebatePublicSection(sectionName)) return 'Moderator :';
   if (isExcommInstallationSectionName(sectionName)) return 'Installing Officer :';
   if (isTallTalesSectionName(sectionName)) return 'Session Chair :';
-  if (isClubOfficerElectionSectionName(sectionName)) return 'Election Chair :';
+  if (isClubOfficerElectionSectionName(sectionName)) return 'Election Chair / Presiding Officer :';
+  if (isMeetAndGreetSection(sectionName)) return 'Everyone :';
+  if (s.includes('call to order')) return 'Serjeant-at-Arms :';
+  if (s.includes('presiding officer')) return 'President :';
+  if (s.includes('toastmaster of the day')) return 'Toastmaster :';
+  if (s.includes('toastmaster')) return 'Toastmaster :';
+  if (s.includes('general evaluator')) return 'General Evaluator :';
+  if (s.includes('table topic')) return 'Table Topics Master :';
+  if (s.includes('quiz')) return 'Quiz Master :';
+  if (s.includes('keynote')) return 'Keynote Speaker :';
+  if (s.includes('educational')) return 'Educational Speaker :';
+  if (s.includes('listener') || s.includes('listner')) return 'Listener :';
+  if (s.includes('prepared speech')) return 'Prepared Speaker :';
+  if (s.includes('speech evaluation') || (s.includes('speech') && s.includes('eval'))) return 'Evaluator :';
+  if (s.includes('ice breaker')) return 'Ice Breaker :';
+  if (s.includes('ah counter')) return 'Ah Counter :';
+  if (s.includes('grammarian')) return 'Grammarian :';
+  if (s.includes('timer')) return 'Timer :';
+  if (s.includes('voting')) return 'Vote Counter :';
+  if (s.includes('awards') || s.includes('closing remarks')) return 'President :';
+  if (s.includes('tmod') && s.includes('theme')) return 'Toastmaster :';
+  if (s.includes('tmod closing')) return 'Toastmaster :';
+  if (s.includes('tag team')) return 'Tag Team :';
+  const roleLabel = minimalRoleHeadingForSection(sectionName);
+  if (roleLabel !== 'Role') return `${roleLabel} :`;
   return minimalAssignedHeading();
 }
 
@@ -566,7 +591,7 @@ function lineLabelForMinimalFooterRow(item: PublicAgendaItemRow, line: string): 
 function minimalFooterRows(item: PublicAgendaItemRow): { heading: string; name: string }[] {
   const assignedHeading = minimalAssignedHeadingForSection(item.section_name);
   if (isMeetAndGreetSection(item.section_name)) {
-    return [{ heading: minimalAssignedHeading(), name: 'All' }];
+    return [{ heading: minimalAssignedHeadingForSection(item.section_name), name: 'All' }];
   }
   if (isTagTeamIntroductionSection(item.section_name)) {
     const tagRows: { heading: string; name: string }[] = [];
@@ -1979,10 +2004,10 @@ function AgendaSectionCard({
       {item.section_description ? (
         <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>{item.section_description}</Text>
       ) : null}
-      {item.assigned_user_name ? (
+      {showsPublicAssigneeRow(item) ? (
         <Text style={[styles.assignee, { color: theme.colors.text }]}>
-          <Text style={{ fontWeight: '600' }}>Assigned: </Text>
-          {item.assigned_user_name}
+          <Text style={{ fontWeight: '600' }}>{minimalAssignedHeadingForSection(item.section_name)} </Text>
+          {item.assigned_user_name || 'TBA'}
         </Text>
       ) : null}
       {tagParts.length > 0 ? (
