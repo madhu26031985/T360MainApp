@@ -21,7 +21,7 @@ import {
   publicAgendaPrimaryDescription,
   publicAgendaRoleDetailLines,
 } from '@/lib/publicAgendaFormat';
-import { filledDebateSpeakerSlots, parseDebateAgenda } from '@/lib/debateAgendaParse';
+import { computeDebateTotalMinutes, filledDebateSpeakerSlots, parseDebateAgenda } from '@/lib/debateAgendaParse';
 import { parseMomentsOfTruthAgenda } from '@/lib/momentsOfTruthAgendaParse';
 import {
   isExcommInstallationSectionName,
@@ -163,6 +163,23 @@ function getPublicStructuredSegments(item: PublicAgendaItemRow): PublicAgendaSeg
 function hasPublicStructuredContent(item: PublicAgendaItemRow): boolean {
   if (isDebatePublicSection(item.section_name)) return true;
   return getPublicStructuredSegments(item).length > 0;
+}
+
+/** Prefer stored duration; fall back to segment totals for structured ceremony sections. */
+function getPublicDisplayDurationMinutes(item: PublicAgendaItemRow): number | null | undefined {
+  if (item.duration_minutes != null && item.duration_minutes > 0) {
+    return item.duration_minutes;
+  }
+  const segments = getPublicStructuredSegments(item);
+  if (segments.length > 0) {
+    const total = segments.reduce((sum, segment) => sum + (segment.duration_minutes || 0), 0);
+    if (total > 0) return total;
+  }
+  if (isDebatePublicSection(item.section_name)) {
+    const total = computeDebateTotalMinutes(parseDebateAgenda(item.debate_agenda));
+    if (total > 0) return Math.round(total);
+  }
+  return item.duration_minutes;
 }
 
 function VibrantDebateBlock({
@@ -1000,7 +1017,7 @@ function MinimalAgendaItemCard({
   const timeRangeOnly = formatMinimalAgendaTimeRange(item.start_time, item.end_time).trim();
   const descPreview = minimalCardDescriptionPreview(item, meetingTheme).trim();
   const footerRows = minimalFooterRows(item);
-  const durationWords = formatMinimalDurationWords(item.duration_minutes);
+  const durationWords = formatMinimalDurationWords(getPublicDisplayDurationMinutes(item));
   const visibleFooterRows = footerRows.filter(
     (row) =>
       !(
@@ -1858,7 +1875,9 @@ function VibrantAgendaItemCard({
       {evalShapesToRender.map((slot) => slotBlock(slot, 'evaluation'))}
       <View style={styles.vibCardSimpleFooterRow}>
         <Text style={[styles.vibCardSimpleLine, { color: cardMuted }]}>
-          Duration : <Text style={[styles.vibCardSimpleStrong, { color: cardText }]}>{`${item.duration_minutes ?? 0} mins`}</Text>
+          Duration : <Text style={[styles.vibCardSimpleStrong, { color: cardText }]}>
+            {`${getPublicDisplayDurationMinutes(item) ?? item.duration_minutes ?? 0} mins`}
+          </Text>
         </Text>
         {timeRange ? (
           <Text style={[styles.vibCardSimpleTime, { color: cardSoft }]}>
