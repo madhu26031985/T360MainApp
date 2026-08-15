@@ -140,9 +140,11 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      lazy
       tabBar={(props) => <MeetingStyleTabBar {...props} />}
       screenOptions={{
         headerShown: false,
+        freezeOnBlur: true,
         tabBarStyle: {
           width: '100%',
           alignSelf: 'stretch',

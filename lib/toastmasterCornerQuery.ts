@@ -179,7 +179,7 @@ async function fetchToastmasterCornerBundleLegacy(
     isUserKnown
       ? supabase.from('club_profiles').select('vpe_id').eq('club_id', clubId).maybeSingle()
       : Promise.resolve({ data: null, error: null } as const),
-    supabase.from('toastmaster_meeting_data').select('*').eq('meeting_id', meetingId).eq('club_id', clubId),
+    supabase.from('toastmaster_meeting_data').select('*').eq('meeting_id', meetingId),
   ]);
 
   if (tmRes.error) {

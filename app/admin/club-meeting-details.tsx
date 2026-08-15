@@ -18,6 +18,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { devLog } from '@/lib/devLog';
 import { EXCOMM_UI } from '@/lib/excommUiTokens';
 import { clubInfoManagementQueryKeys, type ClubInfoManagementMeetingSchedule } from '@/lib/clubInfoManagementQuery';
 import { ArrowLeft, Save, Calendar, ChevronDown, Crown, User, Shield, Eye, UserCheck, Info } from 'lucide-react-native';
@@ -255,7 +256,7 @@ export function ClubMeetingDetailsContent({
     }
 
     try {
-      console.log('Loading club meeting details for club:', user.currentClubId);
+      devLog('Loading club meeting details for club:', user.currentClubId);
       
       const { data, error } = await supabase
         .from('club_profiles')
@@ -263,7 +264,7 @@ export function ClubMeetingDetailsContent({
         .eq('club_id', user.currentClubId)
         .single();
 
-      console.log('Meeting details query result:', { data, error });
+      devLog('Meeting details query result:', { data, error });
 
       if (error && error.code !== 'PGRST116') {
         console.error('Error loading club meeting details:', error);

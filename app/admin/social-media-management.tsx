@@ -6,6 +6,7 @@ import { openTrainingKbFromCurrentScreen } from '@/lib/trainingBackNavigation';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { devLog } from '@/lib/devLog';
 import { EXCOMM_UI } from '@/lib/excommUiTokens';
 import { ArrowLeft, Facebook, Twitter, Linkedin, Instagram, MessageCircle, Youtube, ExternalLink, Info } from 'lucide-react-native';
 import { Crown, User, Shield, Eye, UserCheck } from 'lucide-react-native';
@@ -98,13 +99,13 @@ export default function SocialMediaManagement() {
 
   const loadClubSocialMedia = async () => {
     if (!user?.currentClubId) {
-      console.log('No current club ID, stopping load');
+      devLog('No current club ID, stopping load');
       setIsLoading(false);
       return;
     }
 
     try {
-      console.log('Loading social media for club:', user.currentClubId);
+      devLog('Loading social media for club:', user.currentClubId);
       
       const { data, error } = await supabase
         .from('club_profiles')
@@ -112,12 +113,12 @@ export default function SocialMediaManagement() {
         .eq('club_id', user.currentClubId)
         .single();
 
-      console.log('Social media query result:', { data, error });
+      devLog('Social media query result:', { data, error });
 
       if (error) {
         if (error.code === 'PGRST116') {
           // No club profile exists yet, use empty defaults
-          console.log('No club profile found, using defaults');
+          devLog('No club profile found, using defaults');
           setSocialMedia({
             facebook_url: null,
             twitter_url: null,
@@ -132,14 +133,14 @@ export default function SocialMediaManagement() {
           Alert.alert('Error', `Failed to load club social media information: ${error.message}`);
         }
       } else if (data) {
-        console.log('Setting social media data:', data);
+        devLog('Setting social media data:', data);
         setSocialMedia(data);
       }
     } catch (error) {
       console.error('Error loading club social media:', error);
       Alert.alert('Error', 'An unexpected error occurred while loading social media settings');
     } finally {
-      console.log('Setting loading to false');
+      devLog('Setting loading to false');
       setIsLoading(false);
     }
   };
@@ -208,9 +209,9 @@ export default function SocialMediaManagement() {
       return;
     }
 
-    console.log('Starting save process...');
-    console.log('Current club ID:', user.currentClubId);
-    console.log('Social media data to save:', socialMedia);
+    devLog('Starting save process...');
+    devLog('Current club ID:', user.currentClubId);
+    devLog('Social media data to save:', socialMedia);
 
     for (const platform of socialPlatforms) {
       const url = socialMedia[platform.key];
@@ -234,11 +235,11 @@ export default function SocialMediaManagement() {
         .eq('club_id', user.currentClubId)
         .single();
 
-      console.log('Existing profile check:', { existingProfile, checkError });
+      devLog('Existing profile check:', { existingProfile, checkError });
 
       if (checkError && checkError.code === 'PGRST116') {
         // No profile exists, create one first
-        console.log('Creating new club profile...');
+        devLog('Creating new club profile...');
         const { error: createError } = await supabase
           .from('club_profiles')
           .insert({
@@ -254,14 +255,14 @@ export default function SocialMediaManagement() {
           return;
         }
 
-        console.log('Club profile created successfully');
+        devLog('Club profile created successfully');
       } else if (checkError) {
         console.error('Error checking existing profile:', checkError);
         if (!silent) Alert.alert('Error', `Database error: ${checkError.message}`);
         return;
       } else {
         // Profile exists, update it
-        console.log('Updating existing club profile...');
+        devLog('Updating existing club profile...');
         const { error: updateError } = await supabase
           .from('club_profiles')
           .update({
@@ -276,7 +277,7 @@ export default function SocialMediaManagement() {
           return;
         }
 
-        console.log('Club profile updated successfully');
+        devLog('Club profile updated successfully');
       }
 
     } catch (error) {

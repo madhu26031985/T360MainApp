@@ -21,6 +21,7 @@ import { openTrainingKbFromCurrentScreen } from '@/lib/trainingBackNavigation';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { devLog } from '@/lib/devLog';
 import { EXCOMM_UI } from '@/lib/excommUiTokens';
 import { buildPublicVoteUrl } from '@/lib/publicVoteLinks';
 import { markT360VotingLinkShared } from '@/lib/t360OnboardingLocalMarkers';
@@ -479,18 +480,18 @@ export default function VotingOperations() {
       const newQuestionOptions: { [questionId: string]: string[] } = {};
       const newSelectedQuestions: string[] = [];
 
-      console.log('=== Starting Auto-Fill for Meeting:', meetingId, '===');
-      console.log('Total questions to process:', pollQuestions.length);
+      devLog('=== Starting Auto-Fill for Meeting:', meetingId, '===');
+      devLog('Total questions to process:', pollQuestions.length);
 
       for (const question of pollQuestions) {
         const questionText = question.question_text.toLowerCase();
         let options: string[] = [];
 
-        console.log('Processing question:', question.question_text, '| lowercase:', questionText);
+        devLog('Processing question:', question.question_text, '| lowercase:', questionText);
 
         // Best Role Player: TMOD, General Evaluator, Table Topics Master (booked roles, no qualification)
         if (questionText.includes('best role player')) {
-          console.log('✓ Matched: Best Role Player');
+          devLog('✓ Matched: Best Role Player');
           const { data: roleBookings, error: roleError } = await supabase
             .from('app_meeting_roles_management')
             .select(`
@@ -506,7 +507,7 @@ export default function VotingOperations() {
           if (roleError) {
             console.error('Error fetching role players:', roleError);
           }
-          console.log('Role Players found:', roleBookings?.length || 0, roleBookings);
+          devLog('Role Players found:', roleBookings?.length || 0, roleBookings);
           options = roleBookings?.map((booking: any) => booking.app_user_profiles?.full_name).filter(Boolean) || [];
         }
         // Best Prepared Speaker: Qualified speakers from timer reports
@@ -533,7 +534,7 @@ export default function VotingOperations() {
         }
         // Best Ancillary Speaker: Timer, Ah Counter, Grammarian (booked roles, no qualification needed)
         else if (questionText.includes('best ancillary') || questionText.includes('best auxiliary')) {
-          console.log('✓ Matched: Best Ancillary/Auxiliary Speaker');
+          devLog('✓ Matched: Best Ancillary/Auxiliary Speaker');
           const { data: roleBookings, error: roleError } = await supabase
             .from('app_meeting_roles_management')
             .select(`
@@ -549,7 +550,7 @@ export default function VotingOperations() {
           if (roleError) {
             console.error('Error fetching ancillary speakers:', roleError);
           }
-          console.log('Ancillary Speakers found:', roleBookings?.length || 0, roleBookings);
+          devLog('Ancillary Speakers found:', roleBookings?.length || 0, roleBookings);
           options = roleBookings?.map((booking: any) => booking.app_user_profiles?.full_name).filter(Boolean) || [];
         }
         // Best Table Topics Speaker: Qualified speakers from timer reports
@@ -569,17 +570,17 @@ export default function VotingOperations() {
         }
 
         if (options.length > 0) {
-          console.log('✓ Adding question with', options.length, 'options:', options);
+          devLog('✓ Adding question with', options.length, 'options:', options);
           newSelectedQuestions.push(question.id);
           newQuestionOptions[question.id] = options;
         } else {
-          console.log('✗ No options found for this question');
+          devLog('✗ No options found for this question');
         }
       }
 
-      console.log('=== Auto-Fill Complete ===');
-      console.log('Total questions selected:', newSelectedQuestions.length);
-      console.log('Question options:', newQuestionOptions);
+      devLog('=== Auto-Fill Complete ===');
+      devLog('Total questions selected:', newSelectedQuestions.length);
+      devLog('Question options:', newQuestionOptions);
 
       if (newSelectedQuestions.length === 0) {
         Alert.alert('Info', 'No qualifying data found for auto-fill. Please ensure meeting roles are booked and timer reports are submitted.');

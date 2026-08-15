@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { devLog } from '@/lib/devLog';
 import { EXCOMM_UI } from '@/lib/excommUiTokens';
 import { ArrowLeft, Plus, FileText, Calendar, Clock, MapPin, Upload, Save, X, Trash2, ExternalLink, Building2, Crown, User, Shield, Eye, UserCheck, Search, Filter, ChevronDown } from 'lucide-react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -108,7 +109,7 @@ export default function AgendaManagement() {
     }
 
     try {
-      console.log('Loading meetings for club:', user.currentClubId);
+      devLog('Loading meetings for club:', user.currentClubId);
       
       const { data, error } = await supabase
         .from('meetings')
@@ -177,7 +178,7 @@ export default function AgendaManagement() {
   };
 
   const filterMeetings = () => {
-    console.log('Filtering meetings:', {
+    devLog('Filtering meetings:', {
       totalMeetings: meetings.length,
       agendasLoaded: Object.keys(meetingAgendas).length,
       selectedTab,
@@ -227,12 +228,12 @@ export default function AgendaManagement() {
     if (selectedTab === 'pending') {
       // Show meetings without agendas (pending agenda upload)
       const pendingMeetings = filtered.filter(m => !meetingAgendas[m.id]);
-      console.log('Pending meetings:', pendingMeetings.length);
+      devLog('Pending meetings:', pendingMeetings.length);
       setFilteredMeetings(pendingMeetings);
     } else {
       // Show meetings with agendas (agenda available)
       const availableMeetings = filtered.filter(m => meetingAgendas[m.id]);
-      console.log('Available meetings:', availableMeetings.length);
+      devLog('Available meetings:', availableMeetings.length);
       setFilteredMeetings(availableMeetings);
     }
   };

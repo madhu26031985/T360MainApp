@@ -80,6 +80,7 @@ import {
 import { DEFAULT_TOASTMASTERS_CLUB_MISSION } from '@/lib/defaultClubMission';
 import { avatarUrlForDisplay } from '@/lib/avatarDisplayUrl';
 import { initialsFromName, useShouldLoadNetworkAvatars } from '@/lib/networkAvatarPolicy';
+import { devLog } from '@/lib/devLog';
 import { mapTimerReportSpeechCategoryToAggregate } from '@/lib/timerReportSpeechCategory';
 
 /** Web: defer offscreen images; async decode. Native: no-op spread. */
@@ -3034,7 +3035,7 @@ export default function MyClub() {
         applyCritical(loaded);
         criticalPayload = loaded;
         setLandingLoadFailed(false);
-        console.log(
+        devLog(
           '[club-perf] critical-loaded',
           JSON.stringify({ clubId, elapsedMs: Date.now() - criticalStartMs, fromWarmCache: !!warm })
         );
@@ -3076,7 +3077,7 @@ export default function MyClub() {
           const secondary: ClubTabSecondaryPayload = { ...rpcRaw, faqItems };
           applySecondary(secondary);
           mergeSession({ secondary });
-          console.log(
+          devLog(
             '[club-perf] secondary-loaded',
             JSON.stringify({ clubId, elapsedMs: Date.now() - secondaryStartMs, source: 'rpc' })
           );
@@ -3129,7 +3130,7 @@ export default function MyClub() {
         };
         applySecondary(secondary);
         mergeSession({ secondary });
-        console.log(
+        devLog(
           '[club-perf] secondary-loaded',
           JSON.stringify({ clubId, elapsedMs: Date.now() - secondaryStartMs, source: 'legacy-fallback' })
         );
@@ -3277,7 +3278,7 @@ export default function MyClub() {
   useEffect(() => {
     if (bundle && !firstContentLoggedRef.current) {
       firstContentLoggedRef.current = true;
-      console.log(
+      devLog(
         '[club-perf] first-content-visible',
         JSON.stringify({ clubId: user?.currentClubId ?? null, atMs: Date.now() })
       );

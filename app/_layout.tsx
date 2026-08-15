@@ -2,6 +2,11 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AppState, Linking, Platform } from 'react-native';
 import { useEffect } from 'react';
+import { enableFreeze } from 'react-native-screens';
+
+if (Platform.OS !== 'web') {
+  enableFreeze(true);
+}
 import { QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import Constants from 'expo-constants';
@@ -13,12 +18,13 @@ import { useFrameworkReady } from '@/hooks/useFrameworkReady';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
 import { supabase } from '@/lib/supabase';
 import UpdatePrompt from '@/components/UpdatePrompt';
+import { devLog } from '@/lib/devLog';
 
 function AppContent() {
   const { updateInfo, dismissUpdate } = useAppUpdate();
 
   useEffect(() => {
-    console.log('🎨 [APP LAYOUT] AppContent rendered with updateInfo:', updateInfo);
+    devLog('🎨 [APP LAYOUT] AppContent rendered with updateInfo:', updateInfo);
   }, [updateInfo]);
 
   return (
@@ -93,16 +99,7 @@ function AppContent() {
         <Stack.Screen name="t360-training-settings-tab" options={{ headerShown: false }} />
       </Stack>
 
-      {updateInfo && (() => {
-        console.log('🎯 [APP LAYOUT] Rendering UpdatePrompt with:', {
-          visible: true,
-          currentVersion: Constants.expoConfig?.version || '1.0.0',
-          latestVersion: updateInfo.latestVersion,
-          forceUpdate: updateInfo.forceUpdate,
-          message: updateInfo.message,
-          storeUrl: updateInfo.storeUrl,
-        });
-        return (
+      {updateInfo && (
           <UpdatePrompt
             visible={true}
             currentVersion={Constants.expoConfig?.version || '1.0.0'}
@@ -112,8 +109,7 @@ function AppContent() {
             storeUrl={updateInfo.storeUrl}
             onDismiss={dismissUpdate}
           />
-        );
-      })()}
+      )}
     </>
   );
 }
@@ -135,7 +131,7 @@ export default function RootLayout() {
   useEffect(() => {
     // Handle deep links for email confirmation
     const handleDeepLink = (url: string) => {
-      console.log('Deep link received:', url);
+      devLog('Deep link received:', url);
 
       // Handle Supabase auth callback for both code flow and token flow.
       try {
@@ -157,7 +153,7 @@ export default function RootLayout() {
             if (error) {
               console.error('Error exchanging code from deep link:', error);
             } else {
-              console.log('Session established from OAuth code callback');
+              devLog('Session established from OAuth code callback');
             }
           });
           return;
@@ -175,7 +171,7 @@ export default function RootLayout() {
               if (error) {
                 console.error('Error setting session from deep link:', error);
               } else {
-                console.log('Session set successfully from deep link');
+                devLog('Session set successfully from deep link');
               }
             });
         }

@@ -638,7 +638,7 @@ export function MeetingAgendaViewContent({
         return;
       }
       if (meetingId) {
-        void loadData(true);
+        void loadData(false);
       }
     }, [meetingId])
   );

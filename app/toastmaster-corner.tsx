@@ -205,7 +205,7 @@ export default function ToastmasterCorner() {
     return !!(toastmasterMeetingData?.theme_of_the_day?.trim());
   };
   const canEditToastmasterTheme = () => {
-    return isToastmasterOfDay() || isVPEClub;
+    return isToastmasterOfDay() || isVPEClub || isExComm;
   };
   const effectiveToastmasterUserId = toastmasterOfDay?.assigned_user_id || user?.id || null;
 
@@ -278,6 +278,72 @@ export default function ToastmasterCorner() {
     setCornerThemeName('');
   };
 
+  const persistCornerTheme = async (theme: string | null) => {
+    const updatedAt = new Date().toISOString();
+    const { data: existing, error: lookupError } = await supabase
+      .from('toastmaster_meeting_data')
+      .select('id')
+      .eq('meeting_id', meetingId!)
+      .eq('toastmaster_user_id', effectiveToastmasterUserId!)
+      .maybeSingle();
+
+    if (lookupError) {
+      return { data: null as ToastmasterMeetingData | null, error: lookupError };
+    }
+
+    const patch = {
+      theme_of_the_day: theme,
+      theme_summary: null as string | null,
+      updated_at: updatedAt,
+      club_id: user!.currentClubId!,
+    };
+
+    if (existing?.id) {
+      const { data, error } = await supabase
+        .from('toastmaster_meeting_data')
+        .update(patch)
+        .eq('id', existing.id)
+        .select()
+        .single();
+      return { data: (data as ToastmasterMeetingData | null) ?? null, error };
+    }
+
+    if (!theme?.trim()) {
+      return { data: null, error: null };
+    }
+
+    const { data, error } = await supabase
+      .from('toastmaster_meeting_data')
+      .insert({
+        meeting_id: meetingId!,
+        club_id: user!.currentClubId!,
+        toastmaster_user_id: effectiveToastmasterUserId!,
+        ...patch,
+      })
+      .select()
+      .single();
+
+    if (error?.code === '23505') {
+      const { data: retryRow } = await supabase
+        .from('toastmaster_meeting_data')
+        .select('id')
+        .eq('meeting_id', meetingId!)
+        .eq('toastmaster_user_id', effectiveToastmasterUserId!)
+        .maybeSingle();
+      if (retryRow?.id) {
+        const { data: updated, error: retryError } = await supabase
+          .from('toastmaster_meeting_data')
+          .update(patch)
+          .eq('id', retryRow.id)
+          .select()
+          .single();
+        return { data: (updated as ToastmasterMeetingData | null) ?? null, error: retryError };
+      }
+    }
+
+    return { data: (data as ToastmasterMeetingData | null) ?? null, error };
+  };
+
   const saveCornerTheme = async () => {
     if (!canEditToastmasterTheme() || !meetingId || !user?.currentClubId || savingCornerTheme || !effectiveToastmasterUserId) return;
     const name = cornerThemeName.trim().slice(0, CORNER_THEME_MAX_LEN);
@@ -285,75 +351,46 @@ export default function ToastmasterCorner() {
     try {
       if (!name) {
         if (!toastmasterMeetingData?.id) {
-          alertCorner('Validation', 'Please enter a theme name.');
-          return;
+          const { data: existing } = await supabase
+            .from('toastmaster_meeting_data')
+            .select('id')
+            .eq('meeting_id', meetingId)
+            .eq('toastmaster_user_id', effectiveToastmasterUserId)
+            .maybeSingle();
+          if (!existing?.id) {
+            alertCorner('Validation', 'Please enter a theme name.');
+            return;
+          }
         }
-        const updatedAt = new Date().toISOString();
-        const { error } = await supabase
-          .from('toastmaster_meeting_data')
-          .update({
-            theme_of_the_day: null,
-            theme_summary: null,
-            updated_at: updatedAt,
-          })
-          .eq('id', toastmasterMeetingData.id);
+        const { data, error } = await persistCornerTheme(null);
         if (error) {
           console.error('Error clearing theme:', error);
           alertCorner('Error', 'Failed to save theme. Please try again.');
           return;
         }
-        setToastmasterMeetingData({
-          ...toastmasterMeetingData,
-          theme_of_the_day: null,
-          theme_summary: null,
-          updated_at: updatedAt,
-        });
+        if (data) {
+          setToastmasterMeetingData(data);
+        } else if (toastmasterMeetingData) {
+          setToastmasterMeetingData({
+            ...toastmasterMeetingData,
+            theme_of_the_day: null,
+            theme_summary: null,
+            updated_at: new Date().toISOString(),
+          });
+        }
         alertCorner('Success', 'Theme cleared.');
         setEditingSavedCornerTheme(false);
         await invalidateToastmasterCorner();
         return;
       }
 
-      if (toastmasterMeetingData?.id) {
-        const updatedAt = new Date().toISOString();
-        const { error } = await supabase
-          .from('toastmaster_meeting_data')
-          .update({
-            theme_of_the_day: name,
-            theme_summary: null,
-            updated_at: updatedAt,
-          })
-          .eq('id', toastmasterMeetingData.id);
-        if (error) {
-          console.error('Error updating theme:', error);
-          alertCorner('Error', 'Failed to save theme. Please try again.');
-          return;
-        }
-        setToastmasterMeetingData({
-          ...toastmasterMeetingData,
-          theme_of_the_day: name,
-          theme_summary: null,
-          updated_at: updatedAt,
-        });
-      } else {
-        const { data, error } = await supabase
-          .from('toastmaster_meeting_data')
-          .insert({
-            meeting_id: meetingId,
-            club_id: user.currentClubId,
-            toastmaster_user_id: effectiveToastmasterUserId,
-            theme_of_the_day: name,
-            theme_summary: null,
-          })
-          .select()
-          .single();
-        if (error) {
-          console.error('Error creating theme:', error);
-          alertCorner('Error', 'Failed to save theme. Please try again.');
-          return;
-        }
-        if (data) setToastmasterMeetingData(data as ToastmasterMeetingData);
+      const { data, error } = await persistCornerTheme(name);
+      if (error) {
+        console.error('Error saving theme:', error);
+        alertCorner('Error', 'Failed to save theme. Please try again.');
+        return;
       }
+      if (data) setToastmasterMeetingData(data);
       alertCorner('Success', 'Theme saved successfully!');
       setEditingSavedCornerTheme(false);
       await invalidateToastmasterCorner();

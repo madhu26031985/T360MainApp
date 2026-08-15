@@ -65,7 +65,6 @@ import { prefetchEducationalCorner } from '@/lib/prefetchEducationalCorner';
 import { prefetchAhCounter } from '@/lib/prefetchAhCounter';
 import { prefetchGrammarianCorner } from '@/lib/prefetchGrammarianCorner';
 import { prefetchGeneralEvaluatorReport } from '@/lib/prefetchGeneralEvaluatorReport';
-import { prefetchMyMentorSnapshot } from '@/lib/myMentorSnapshot';
 import { prefetchTableTopicCorner } from '@/lib/prefetchTableTopicCorner';
 import { prefetchTimerReport } from '@/lib/prefetchTimerReport';
 import { prefetchToastmasterCorner } from '@/lib/prefetchToastmasterCorner';
@@ -86,6 +85,17 @@ import { prefetchMeetingsTabSession } from '@/lib/meetingsTabData';
 import { prefetchProfileSnapshot } from '@/lib/profileSnapshot';
 import { prefetchMyRoleInsightsPanel } from '@/components/MyRoleInsightsPanel';
 import OpenMeetingsHorizonCard from '@/components/OpenMeetingsHorizonCard';
+import PreMeetingSpotlightBanner from '@/components/PreMeetingSpotlightBanner';
+import MeetingContentSpotlightBanner from '@/components/MeetingContentSpotlightBanner';
+import {
+  fetchPreMeetingSpotlightSlides,
+  isWithinPreMeetingSpotlightWindow,
+  type PreMeetingSpotlightSlide,
+} from '@/lib/preMeetingSpotlightData';
+import {
+  fetchMeetingContentSpotlightSlides,
+  type MeetingContentSlide,
+} from '@/lib/meetingContentSpotlightData';
 import { fetchClubHasCompletedMeeting } from '@/lib/clubTabLandingData';
 import {
   buildExcommOnboardingSectionAlerts,
@@ -512,6 +522,10 @@ export default function MyJourney() {
   const [journeyGeneralEvaluatorAvatarUrls, setJourneyGeneralEvaluatorAvatarUrls] = useState<string[]>([]);
   const [journeyTimerAvatarUrls, setJourneyTimerAvatarUrls] = useState<string[]>([]);
   const [journeyAhCounterAvatarUrls, setJourneyAhCounterAvatarUrls] = useState<string[]>([]);
+  const [preMeetingSpotlightSlides, setPreMeetingSpotlightSlides] = useState<PreMeetingSpotlightSlide[]>([]);
+  const [meetingContentSlides, setMeetingContentSlides] = useState<MeetingContentSlide[]>([]);
+  /** Re-check 48h spotlight window while meeting is within two days */
+  const [preMeetingWindowTick, setPreMeetingWindowTick] = useState(0);
   const [showBookRoleAttention, setShowBookRoleAttention] = useState<boolean>(false);
   /** Vice President Education for current club (`club_profiles.vpe_id`) */
   const [isVPEForCurrentClub, setIsVPEForCurrentClub] = useState<boolean>(false);
@@ -666,6 +680,85 @@ export default function MyJourney() {
 
   const isCurrentOpenMeetingCompleted = meetingStatusText.includes('Completed');
 
+  const showPreMeetingSpotlight = useMemo(
+    () =>
+      !!currentOpenMeetingId &&
+      !isCurrentOpenMeetingCompleted &&
+      isWithinPreMeetingSpotlightWindow(
+        currentOpenMeetingDate,
+        currentOpenMeetingStartTime,
+        currentOpenMeetingEndTime
+      ),
+    [
+      currentOpenMeetingId,
+      currentOpenMeetingDate,
+      currentOpenMeetingStartTime,
+      currentOpenMeetingEndTime,
+      isCurrentOpenMeetingCompleted,
+      preMeetingWindowTick,
+    ]
+  );
+
+  useEffect(() => {
+    if (daysToGo === null || daysToGo > 2 || isCurrentOpenMeetingCompleted) return undefined;
+    const id = setInterval(() => setPreMeetingWindowTick((t) => t + 1), 60000);
+    return () => clearInterval(id);
+  }, [daysToGo, isCurrentOpenMeetingCompleted]);
+
+  const loadPreMeetingSpotlight = useCallback(async () => {
+    if (!currentOpenMeetingId || !user?.currentClubId || !user?.id) {
+      setPreMeetingSpotlightSlides([]);
+      setMeetingContentSlides([]);
+      return;
+    }
+    if (
+      !isWithinPreMeetingSpotlightWindow(
+        currentOpenMeetingDate,
+        currentOpenMeetingStartTime,
+        currentOpenMeetingEndTime
+      )
+    ) {
+      setPreMeetingSpotlightSlides([]);
+      setMeetingContentSlides([]);
+      return;
+    }
+    try {
+      const [roleSlides, contentSlides] = await Promise.all([
+        fetchPreMeetingSpotlightSlides(currentOpenMeetingId, user.currentClubId, user.id),
+        fetchMeetingContentSpotlightSlides(currentOpenMeetingId, user.currentClubId, user.id),
+      ]);
+      setPreMeetingSpotlightSlides(roleSlides);
+      setMeetingContentSlides(contentSlides);
+    } catch {
+      setPreMeetingSpotlightSlides([]);
+      setMeetingContentSlides([]);
+    }
+  }, [
+    currentOpenMeetingId,
+    currentOpenMeetingDate,
+    currentOpenMeetingStartTime,
+    currentOpenMeetingEndTime,
+    user?.currentClubId,
+    user?.id,
+  ]);
+
+  useEffect(() => {
+    if (!showPreMeetingSpotlight) {
+      setPreMeetingSpotlightSlides([]);
+      setMeetingContentSlides([]);
+      return;
+    }
+    void loadPreMeetingSpotlight();
+  }, [showPreMeetingSpotlight, loadPreMeetingSpotlight, preMeetingWindowTick]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (showPreMeetingSpotlight) {
+        void loadPreMeetingSpotlight();
+      }
+    }, [showPreMeetingSpotlight, loadPreMeetingSpotlight])
+  );
+
   useEffect(() => {
     if (daysToGo === null || daysToGo !== 0) return undefined;
     const id = setInterval(() => setJourneyLiveWindowTick((t) => t + 1), 30000);
@@ -815,10 +908,6 @@ export default function MyJourney() {
   useFocusEffect(
     useCallback(() => {
       refreshCurrentOpenMeeting();
-      const id = setInterval(() => {
-        refreshCurrentOpenMeeting();
-      }, 30000);
-      return () => clearInterval(id);
     }, [refreshCurrentOpenMeeting])
   );
 
@@ -1813,15 +1902,9 @@ export default function MyJourney() {
     router.push(`/live-voting?meetingId=${currentOpenMeetingId}`);
   }, [currentOpenMeetingId, user?.currentClubId]);
 
-  useEffect(() => {
-    if (!allowBackgroundPrefetch) return;
-    if (!currentOpenMeetingId) return;
-    prefetchEvaluationCornerSnapshot(currentOpenMeetingId);
-  }, [allowBackgroundPrefetch, currentOpenMeetingId]);
-
   /**
-   * 3G web optimization: warm only meeting-action routes (not profile/growth tabs) after first paint.
-   * This keeps Home responsive while making Home → action tab navigation near-instant.
+   * Warm the most-used meeting routes after first paint (agenda, voting, evaluation).
+   * Other corners prefetch on tap via their handle*Press handlers.
    */
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -1830,68 +1913,24 @@ export default function MyJourney() {
     timers.push(
       setTimeout(() => prefetchEvaluationCornerSnapshot(currentOpenMeetingId), 380),
       setTimeout(() => prefetchMeetingAgendaView(currentOpenMeetingId), 520),
-      setTimeout(() => prefetchLiveVotingSnapshot(user?.currentClubId), 610),
-      setTimeout(
-        () => prefetchToastmasterCorner(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        700
-      ),
-      setTimeout(
-        () => prefetchEducationalCorner(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        880
-      ),
-      setTimeout(
-        () => prefetchGeneralEvaluatorReport(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        1060
-      ),
-      setTimeout(
-        () => prefetchTableTopicCorner(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        1240
-      ),
-      setTimeout(() => prefetchTimerReport(queryClient, currentOpenMeetingId, user?.id), 1420),
-      setTimeout(() => prefetchAhCounter(queryClient, currentOpenMeetingId, user?.currentClubId, user?.id), 1600),
-      setTimeout(() => prefetchGrammarianCorner(currentOpenMeetingId, user?.id, user?.currentClubId), 1780)
+      setTimeout(() => prefetchLiveVotingSnapshot(user?.currentClubId), 610)
     );
     return () => timers.forEach((t) => clearTimeout(t));
-  }, [currentOpenMeetingId, queryClient, user?.currentClubId, user?.id]);
+  }, [currentOpenMeetingId, user?.currentClubId]);
 
   useEffect(() => {
     if (!allowBackgroundPrefetch) return;
     if (!currentOpenMeetingId) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
-
-    // Delay heavy warmups until Home has already painted on slow networks.
     timers.push(
       setTimeout(() => prefetchEvaluationCornerSnapshot(currentOpenMeetingId), 150),
-      setTimeout(
-        () => prefetchToastmasterCorner(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        900
-      ),
-      setTimeout(
-        () => prefetchEducationalCorner(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        1650
-      ),
-      setTimeout(
-        () => prefetchGeneralEvaluatorReport(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        2300
-      ),
-      setTimeout(
-        () => prefetchTableTopicCorner(queryClient, currentOpenMeetingId, user?.id, user?.currentClubId),
-        3000
-      ),
-      setTimeout(() => prefetchTimerReport(queryClient, currentOpenMeetingId, user?.id), 3700),
-      setTimeout(() => prefetchAhCounter(queryClient, currentOpenMeetingId, user?.currentClubId, user?.id), 4300),
-      setTimeout(() => prefetchGrammarianCorner(currentOpenMeetingId, user?.id, user?.currentClubId), 4900)
+      setTimeout(() => prefetchMeetingAgendaView(currentOpenMeetingId), 400),
+      setTimeout(() => prefetchLiveVotingSnapshot(user?.currentClubId), 650)
     );
-
     return () => {
       timers.forEach((t) => clearTimeout(t));
     };
-  }, [allowBackgroundPrefetch, currentOpenMeetingId, queryClient, user?.currentClubId, user?.id]);
-
-  useEffect(() => {
-    if (!allowBackgroundPrefetch) return;
-    prefetchMyMentorSnapshot(user?.currentClubId);
-  }, [allowBackgroundPrefetch, user?.currentClubId]);
+  }, [allowBackgroundPrefetch, currentOpenMeetingId, user?.currentClubId]);
 
   useEffect(() => {
     const clubId = user?.currentClubId;
@@ -1899,29 +1938,6 @@ export default function MyJourney() {
     prefetchClubLandingCritical(clubId);
     prefetchMeetingsTabSession(clubId);
   }, [user?.currentClubId]);
-
-  useEffect(() => {
-    if (!allowBackgroundPrefetch) return;
-    prefetchProfileSnapshot(user?.id);
-  }, [allowBackgroundPrefetch, user?.id]);
-
-  useEffect(() => {
-    if (!allowBackgroundPrefetch) return;
-    if (!user?.id || !user?.currentClubId) return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    timers.push(
-      setTimeout(() => {
-        void prefetchMyRoleInsightsPanel(user.currentClubId, user.id);
-      }, 1400),
-      setTimeout(() => {
-        void prefetchMyAttendancePanel(user.id, user.currentClubId);
-      }, 2200),
-      setTimeout(() => {
-        void prefetchMyAwardsPanel(user.id, user.currentClubId, user.fullName);
-      }, 3000)
-    );
-    return () => timers.forEach((t) => clearTimeout(t));
-  }, [allowBackgroundPrefetch, user?.id, user?.currentClubId, user?.fullName]);
 
   const handleGrammarianPress = useCallback(() => {
     if (!currentOpenMeetingId) {
@@ -2450,6 +2466,10 @@ export default function MyJourney() {
               )}
                   </TouchableOpacity>
 
+              {showPreMeetingSpotlight && preMeetingSpotlightSlides.length > 0 ? (
+                <PreMeetingSpotlightBanner slides={preMeetingSpotlightSlides} />
+              ) : null}
+
               {currentOpenMeetingId ? (
                 <>
               <View style={[styles.meetingActionsDivider, { backgroundColor: N.border }]} />
@@ -2541,6 +2561,10 @@ export default function MyJourney() {
                   onPress={handleGrammarianPress}
                 />
               </View>
+
+              {showPreMeetingSpotlight && meetingContentSlides.length > 0 ? (
+                <MeetingContentSpotlightBanner slides={meetingContentSlides} />
+              ) : null}
 
               <TouchableOpacity
                 style={[styles.liveVotingHeroCard, { backgroundColor: N.surface, borderColor: N.border }]}

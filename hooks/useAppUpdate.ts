@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { supabase } from '@/lib/supabase';
+import { devLog } from '@/lib/devLog';
 
 interface VersionConfig {
   currentVersion: string;
@@ -23,13 +24,12 @@ export function useAppUpdate() {
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isChecking, setIsChecking] = useState(true);
 
-  // Log when updateInfo changes
   useEffect(() => {
-    console.log('🔄 [VERSION CHECK] updateInfo state changed:', updateInfo);
+    devLog('🔄 [VERSION CHECK] updateInfo state changed:', updateInfo);
   }, [updateInfo]);
 
   useEffect(() => {
-    console.log('🎬 [VERSION CHECK] Hook mounted');
+    devLog('🎬 [VERSION CHECK] Hook mounted');
     // Web skips DB work; no need to wait 1s (faster first paint).
     if (Platform.OS === 'web') {
       void checkForUpdate();
@@ -44,11 +44,11 @@ export function useAppUpdate() {
   const checkForUpdate = async () => {
     try {
       setIsChecking(true);
-      console.log('🔍 [VERSION CHECK] Starting...');
+      devLog('🔍 [VERSION CHECK] Starting...');
 
       // Skip version check for web platform entirely
       if (Platform.OS === 'web') {
-        console.log('🌐 [VERSION CHECK] Web platform detected - skipping version check');
+        devLog('🌐 [VERSION CHECK] Web platform detected - skipping version check');
         setIsChecking(false);
         return;
       }
@@ -56,13 +56,12 @@ export function useAppUpdate() {
       const installedVersion = Constants.expoConfig?.version || '1.0.0';
       const platform = Platform.OS === 'ios' ? 'ios' : 'android';
 
-      console.log('=== VERSION CHECK DEBUG ===');
-      console.log('📱 Installed version:', installedVersion);
-      console.log('🤖 Platform:', platform);
-      console.log('📲 Platform.OS raw:', Platform.OS);
-      console.log('🔧 Constants.expoConfig:', Constants.expoConfig);
-
-      console.log('🌐 [VERSION CHECK] Querying database for platform:', platform);
+      devLog('=== VERSION CHECK DEBUG ===');
+      devLog('📱 Installed version:', installedVersion);
+      devLog('🤖 Platform:', platform);
+      devLog('📲 Platform.OS raw:', Platform.OS);
+      devLog('🔧 Constants.expoConfig:', Constants.expoConfig);
+      devLog('🌐 [VERSION CHECK] Querying database for platform:', platform);
 
       const { data, error } = await supabase
         .from('app_version_config')
@@ -70,12 +69,10 @@ export function useAppUpdate() {
         .eq('platform', platform)
         .single();
 
-      console.log('📊 [VERSION CHECK] Database response:', { data, error });
+      devLog('📊 [VERSION CHECK] Database response:', { data, error });
 
       if (error) {
         console.error('❌ [VERSION CHECK] Database error:', error);
-        console.error('Error code:', error.code);
-        console.error('Error message:', error.message);
         setIsChecking(false);
         return;
       }
@@ -86,7 +83,6 @@ export function useAppUpdate() {
         return;
       }
 
-      // Map database snake_case to camelCase
       const config: VersionConfig = {
         currentVersion: data.current_version,
         minimumVersion: data.minimum_version,
@@ -95,13 +91,12 @@ export function useAppUpdate() {
         storeUrl: data.store_url,
       };
 
-      console.log('✅ [VERSION CHECK] Config loaded successfully');
-      console.log('📋 Required version:', config.currentVersion);
-      console.log('📋 Minimum version:', config.minimumVersion);
-      console.log('📋 Force update flag:', config.forceUpdate);
-      console.log('📋 Store URL:', config.storeUrl);
+      devLog('✅ [VERSION CHECK] Config loaded successfully');
+      devLog('📋 Required version:', config.currentVersion);
+      devLog('📋 Minimum version:', config.minimumVersion);
+      devLog('📋 Force update flag:', config.forceUpdate);
+      devLog('📋 Store URL:', config.storeUrl);
 
-      // Check if version data is valid
       if (!config.currentVersion || !config.minimumVersion) {
         console.error('⚠️ [VERSION CHECK] Invalid version configuration in database');
         setIsChecking(false);
@@ -111,16 +106,16 @@ export function useAppUpdate() {
       const comparisonResult = compareVersions(installedVersion, config.currentVersion);
       const minimumComparisonResult = compareVersions(installedVersion, config.minimumVersion);
 
-      console.log('🔢 [VERSION CHECK] Version comparison:');
-      console.log(`   ${installedVersion} vs ${config.currentVersion} = ${comparisonResult}`);
-      console.log(`   ${installedVersion} vs ${config.minimumVersion} (min) = ${minimumComparisonResult}`);
+      devLog('🔢 [VERSION CHECK] Version comparison:');
+      devLog(`   ${installedVersion} vs ${config.currentVersion} = ${comparisonResult}`);
+      devLog(`   ${installedVersion} vs ${config.minimumVersion} (min) = ${minimumComparisonResult}`);
 
       const needsUpdate = comparisonResult < 0;
       const needsForceUpdate = minimumComparisonResult < 0;
 
-      console.log('📊 [VERSION CHECK] Decision:');
-      console.log('   needsUpdate:', needsUpdate);
-      console.log('   needsForceUpdate:', needsForceUpdate);
+      devLog('📊 [VERSION CHECK] Decision:');
+      devLog('   needsUpdate:', needsUpdate);
+      devLog('   needsForceUpdate:', needsForceUpdate);
 
       if (needsUpdate || needsForceUpdate) {
         const updateData = {
@@ -130,19 +125,17 @@ export function useAppUpdate() {
           message: config.updateMessage || 'A new version is available! Update now for the best experience.',
           storeUrl: config.storeUrl || getDefaultStoreUrl(platform),
         };
-        console.log('🚨 [VERSION CHECK] UPDATE REQUIRED! Setting updateInfo:', updateData);
+        devLog('🚨 [VERSION CHECK] UPDATE REQUIRED! Setting updateInfo:', updateData);
         setUpdateInfo(updateData);
       } else {
-        console.log('✅ [VERSION CHECK] No update needed - app is up to date');
+        devLog('✅ [VERSION CHECK] No update needed - app is up to date');
       }
-      console.log('=== END VERSION CHECK ===');
-    } catch (error: any) {
+      devLog('=== END VERSION CHECK ===');
+    } catch (error: unknown) {
       console.error('❌ [VERSION CHECK] Exception caught:', error);
-      console.error('Error stack:', error?.stack);
-      console.error('Error message:', error?.message);
     } finally {
       setIsChecking(false);
-      console.log('🏁 [VERSION CHECK] Finished. isChecking set to false');
+      devLog('🏁 [VERSION CHECK] Finished. isChecking set to false');
     }
   };
 
