@@ -26,6 +26,7 @@ const CARD_HEIGHT = 236;
 
 const NOTION = {
   bg: '#FFFFFF',
+  bgLightBlue: '#EBF4FC',
   bgFooter: '#F7F6F3',
   border: 'rgba(55, 53, 47, 0.09)',
   text: '#37352F',
@@ -376,6 +377,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 8,
     paddingHorizontal: 14,
+    backgroundColor: NOTION.bgLightBlue,
     borderBottomWidth: 1,
     borderBottomColor: NOTION.border,
   },
@@ -401,9 +403,11 @@ const styles = StyleSheet.create({
   bodyWrap: {
     flex: 1,
     minHeight: 120,
+    backgroundColor: NOTION.bg,
   },
   bodyScroll: {
     flex: 1,
+    backgroundColor: NOTION.bg,
   },
   bodyScrollContent: {
     paddingHorizontal: 14,
@@ -539,7 +543,7 @@ const styles = StyleSheet.create({
     minHeight: 38,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: NOTION.bgFooter,
+    backgroundColor: NOTION.bgLightBlue,
     borderTopWidth: 1,
     borderTopColor: NOTION.border,
     gap: 4,
@@ -547,7 +551,7 @@ const styles = StyleSheet.create({
   },
   footerPlaceholder: {
     height: 38,
-    backgroundColor: NOTION.bgFooter,
+    backgroundColor: NOTION.bgLightBlue,
     borderTopWidth: 1,
     borderTopColor: NOTION.border,
   },

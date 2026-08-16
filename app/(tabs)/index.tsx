@@ -87,6 +87,7 @@ import { prefetchMyRoleInsightsPanel } from '@/components/MyRoleInsightsPanel';
 import OpenMeetingsHorizonCard from '@/components/OpenMeetingsHorizonCard';
 import PreMeetingSpotlightBanner from '@/components/PreMeetingSpotlightBanner';
 import MeetingContentSpotlightBanner from '@/components/MeetingContentSpotlightBanner';
+import ClubHallOfFameBanner from '@/components/ClubHallOfFameBanner';
 import {
   fetchPreMeetingSpotlightSlides,
   isWithinPreMeetingSpotlightWindow,
@@ -96,6 +97,10 @@ import {
   fetchMeetingContentSpotlightSlides,
   type MeetingContentSlide,
 } from '@/lib/meetingContentSpotlightData';
+import {
+  fetchClubHallOfFameEntries,
+  type HallOfFameEntry,
+} from '@/lib/clubHallOfFameData';
 import { fetchClubHasCompletedMeeting } from '@/lib/clubTabLandingData';
 import {
   buildExcommOnboardingSectionAlerts,
@@ -524,6 +529,7 @@ export default function MyJourney() {
   const [journeyAhCounterAvatarUrls, setJourneyAhCounterAvatarUrls] = useState<string[]>([]);
   const [preMeetingSpotlightSlides, setPreMeetingSpotlightSlides] = useState<PreMeetingSpotlightSlide[]>([]);
   const [meetingContentSlides, setMeetingContentSlides] = useState<MeetingContentSlide[]>([]);
+  const [hallOfFameEntries, setHallOfFameEntries] = useState<HallOfFameEntry[]>([]);
   /** Re-check 48h spotlight window while meeting is within two days */
   const [preMeetingWindowTick, setPreMeetingWindowTick] = useState(0);
   const [showBookRoleAttention, setShowBookRoleAttention] = useState<boolean>(false);
@@ -758,6 +764,35 @@ export default function MyJourney() {
       }
     }, [showPreMeetingSpotlight, loadPreMeetingSpotlight])
   );
+
+  const loadHallOfFame = useCallback(async () => {
+    if (!user?.currentClubId) {
+      setHallOfFameEntries([]);
+      return;
+    }
+    try {
+      const entries = await fetchClubHallOfFameEntries(user.currentClubId);
+      setHallOfFameEntries(entries);
+    } catch {
+      setHallOfFameEntries([]);
+    }
+  }, [user?.currentClubId]);
+
+  useEffect(() => {
+    void loadHallOfFame();
+  }, [loadHallOfFame]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadHallOfFame();
+    }, [loadHallOfFame])
+  );
+
+  useEffect(() => {
+    if (hallOfFameEntries.length === 0) return undefined;
+    const id = setInterval(() => void loadHallOfFame(), 60000);
+    return () => clearInterval(id);
+  }, [hallOfFameEntries.length, loadHallOfFame]);
 
   useEffect(() => {
     if (daysToGo === null || daysToGo !== 0) return undefined;
@@ -2381,6 +2416,9 @@ export default function MyJourney() {
                       </TouchableOpacity>
                     ) : null}
                   </View>
+                  {hallOfFameEntries.length > 0 ? (
+                    <ClubHallOfFameBanner entries={hallOfFameEntries} />
+                  ) : null}
                   <View style={[styles.masterBoxDivider, { backgroundColor: N.border }]} />
                   {/* Meeting details */}
                   <TouchableOpacity
@@ -2466,10 +2504,6 @@ export default function MyJourney() {
               )}
                   </TouchableOpacity>
 
-              {showPreMeetingSpotlight && preMeetingSpotlightSlides.length > 0 ? (
-                <PreMeetingSpotlightBanner slides={preMeetingSpotlightSlides} />
-              ) : null}
-
               {currentOpenMeetingId ? (
                 <>
               <View style={[styles.meetingActionsDivider, { backgroundColor: N.border }]} />
@@ -2545,6 +2579,9 @@ export default function MyJourney() {
                   avatarUrls={journeyTimerAvatarUrls}
                   onPress={handleTimerPress}
                 />
+              </View>
+
+              <View style={styles.meetingActionsGrid}>
                 <MeetingActionButton
                   title="Ah Counter"
                   icon={<LucideBell size={16} color="#111827" />}
@@ -2561,6 +2598,10 @@ export default function MyJourney() {
                   onPress={handleGrammarianPress}
                 />
               </View>
+
+              {showPreMeetingSpotlight && preMeetingSpotlightSlides.length > 0 ? (
+                <PreMeetingSpotlightBanner slides={preMeetingSpotlightSlides} />
+              ) : null}
 
               {showPreMeetingSpotlight && meetingContentSlides.length > 0 ? (
                 <MeetingContentSpotlightBanner slides={meetingContentSlides} />
@@ -3234,7 +3275,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     rowGap: 10,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   liveVotingHeroCard: {
     borderRadius: 4,
