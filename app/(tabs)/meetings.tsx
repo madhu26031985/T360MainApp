@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { prefetchToastmasterCorner } from '@/lib/prefetchToastmasterCorner';
-import { Building2, Clock, Lock, FileText, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { Building2, Clock, Lock, FileText, ChevronRight, ChevronDown, ChevronUp, ArrowLeft } from 'lucide-react-native';
 import { MeetingReportsGrid } from '@/components/MeetingReportsGrid';
 import ClubSwitcher from '@/components/ClubSwitcher';
 import OpenMeetingsHorizonCard from '@/components/OpenMeetingsHorizonCard';
@@ -894,6 +894,18 @@ export default function ClubMeetings() {
       <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
           <View style={styles.headerLeft}>
+            <TouchableOpacity
+              onPress={() => {
+                if (router.canGoBack()) router.back();
+                else router.replace('/(tabs)');
+              }}
+              style={styles.headerBackBtn}
+              activeOpacity={0.7}
+              accessibilityLabel="Go back"
+              accessibilityRole="button"
+            >
+              <ArrowLeft size={22} color={theme.colors.text} />
+            </TouchableOpacity>
             <Text style={[styles.headerTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>Club Meetings</Text>
           </View>
         </View>
@@ -906,6 +918,18 @@ export default function ClubMeetings() {
       {/* Header */}
       <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
         <View style={styles.headerLeft}>
+          <TouchableOpacity
+            onPress={() => {
+              if (router.canGoBack()) router.back();
+              else router.replace('/(tabs)');
+            }}
+            style={styles.headerBackBtn}
+            activeOpacity={0.7}
+            accessibilityLabel="Go back"
+            accessibilityRole="button"
+          >
+            <ArrowLeft size={22} color={theme.colors.text} />
+          </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>Club Meetings</Text>
         </View>
       </View>
@@ -1296,6 +1320,14 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerBackBtn: {
+    paddingVertical: 4,
+    paddingRight: 4,
+    marginLeft: -4,
   },
   headerTitle: {
     fontSize: 20,

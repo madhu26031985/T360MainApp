@@ -418,6 +418,14 @@ export default function EvaluationCorner() {
     }
   };
 
+  const openUploadEvaluation = (pairNumber: number) => {
+    if (!meetingId || pairNumber < 1 || pairNumber > 5) return;
+    router.push({
+      pathname: '/upload-evaluation',
+      params: { meetingId, pairNumber: String(pairNumber) },
+    });
+  };
+
   const applySnapshotPayload = (
     snap: EvaluationCornerSnapshot
   ): {
@@ -1398,6 +1406,18 @@ export default function EvaluationCorner() {
                 <Text style={styles.evalActionBtnPrimaryText} maxFontSizeMultiplier={1.2}>Assign</Text>
               </TouchableOpacity>
             )}
+            {isEvaluatorBooked ? (
+              <TouchableOpacity
+                style={styles.evalActionBtnPrimary}
+                onPress={() => openUploadEvaluation(bookingSequence)}
+                activeOpacity={0.85}
+                accessibilityLabel="Upload evaluation"
+              >
+                <Text style={styles.evalActionBtnPrimaryText} maxFontSizeMultiplier={1.2}>
+                  Upload evaluation
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
 
@@ -1574,6 +1594,18 @@ export default function EvaluationCorner() {
             >
               <Text style={styles.bookSlotButtonText} maxFontSizeMultiplier={1.2}>
                 {bookingRoleId === evaluatorRole.id ? 'Booking…' : 'Book'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          {bookedEvaluatorForPair ? (
+            <TouchableOpacity
+              style={styles.evalActionBtnPrimary}
+              onPress={() => openUploadEvaluation(pairNumber)}
+              activeOpacity={0.85}
+              accessibilityLabel="Upload evaluation"
+            >
+              <Text style={styles.evalActionBtnPrimaryText} maxFontSizeMultiplier={1.2}>
+                Upload evaluation
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -2634,6 +2666,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
     paddingHorizontal: 16,
     paddingTop: 6,
     paddingBottom: 6,
@@ -2658,6 +2692,8 @@ const styles = StyleSheet.create({
   evalRowActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
+    gap: 8,
   },
   evaluatorBookedProfileRow: {
     flexDirection: 'row',

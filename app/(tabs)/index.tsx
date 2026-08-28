@@ -26,6 +26,9 @@ import {
   Vote,
   FileText,
   ClipboardCheck,
+  Clock,
+  History,
+  BarChart3,
   ChevronRight,
   ChevronDown,
   Lock,
@@ -2701,6 +2704,97 @@ export default function MyJourney() {
               ) : null}
 
             </View>
+
+            <View style={[styles.masterBox, styles.homeClubMeetingsBox, { backgroundColor: N.surface, borderColor: N.border }]}>
+              <View style={styles.homeClubMeetingsHeader}>
+                <View style={styles.homeClubMeetingsHeaderTextCol}>
+                  <Text style={[styles.meetingActionsHeaderText, { color: theme.colors.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                    Meeting Center
+                  </Text>
+                  <Text
+                    style={[styles.homeClubMeetingsHint, { color: theme.colors.textSecondary }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    Manage Meetings, History, and Reports
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.liveVotingHeroCard, styles.homeClubMeetingsFirstCard, { backgroundColor: N.surface, borderColor: N.border }]}
+                onPress={() => router.push('/(tabs)/meetings')}
+                activeOpacity={0.85}
+                accessibilityLabel="Upcoming Meeting"
+              >
+                <View style={styles.liveVotingHeroContent}>
+                  <View style={[styles.liveVotingHeroIconWrap, { backgroundColor: '#EEF2FF' }]}>
+                    <Clock size={18} color="#4F46E5" />
+                  </View>
+                  <View style={styles.liveVotingHeroTextWrap}>
+                    <View style={styles.liveVotingHeroTitleRow}>
+                      <Text style={[styles.liveVotingHeroTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>Upcoming Meeting</Text>
+                    </View>
+                    <Text
+                      style={[styles.liveVotingHeroSubtitle, { color: theme.colors.textSecondary, marginTop: 2 }]}
+                      maxFontSizeMultiplier={1.3}
+                    >
+                      View scheduled meetings
+                    </Text>
+                  </View>
+                  <ChevronRight size={20} color={theme.colors.textSecondary} />
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.liveVotingHeroCard, { backgroundColor: N.surface, borderColor: N.border }]}
+                onPress={() => router.push('/meeting-history')}
+                activeOpacity={0.85}
+                accessibilityLabel="Meeting History"
+              >
+                <View style={styles.liveVotingHeroContent}>
+                  <View style={[styles.liveVotingHeroIconWrap, { backgroundColor: '#F5F3FF' }]}>
+                    <History size={18} color="#7C3AED" />
+                  </View>
+                  <View style={styles.liveVotingHeroTextWrap}>
+                    <View style={styles.liveVotingHeroTitleRow}>
+                      <Text style={[styles.liveVotingHeroTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>Meeting History</Text>
+                    </View>
+                    <Text
+                      style={[styles.liveVotingHeroSubtitle, { color: theme.colors.textSecondary, marginTop: 2 }]}
+                      maxFontSizeMultiplier={1.3}
+                    >
+                      Browse completed meetings
+                    </Text>
+                  </View>
+                  <ChevronRight size={20} color={theme.colors.textSecondary} />
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.liveVotingHeroCard, { backgroundColor: N.surface, borderColor: N.border }]}
+                onPress={() => router.push('/meeting-reports')}
+                activeOpacity={0.85}
+                accessibilityLabel="Meeting Reports"
+              >
+                <View style={styles.liveVotingHeroContent}>
+                  <View style={[styles.liveVotingHeroIconWrap, { backgroundColor: '#ECFDF5' }]}>
+                    <BarChart3 size={18} color="#16A34A" />
+                  </View>
+                  <View style={styles.liveVotingHeroTextWrap}>
+                    <View style={styles.liveVotingHeroTitleRow}>
+                      <Text style={[styles.liveVotingHeroTitle, { color: theme.colors.text }]} maxFontSizeMultiplier={1.3}>Meeting Reports</Text>
+                    </View>
+                    <Text
+                      style={[styles.liveVotingHeroSubtitle, { color: theme.colors.textSecondary, marginTop: 2 }]}
+                      maxFontSizeMultiplier={1.3}
+                    >
+                      Explore and analyze your meeting data
+                    </Text>
+                  </View>
+                  <ChevronRight size={20} color={theme.colors.textSecondary} />
+                </View>
+              </TouchableOpacity>
+            </View>
           </>
         )}
       </ScrollView>
@@ -3126,6 +3220,24 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 12,
     elevation: 4,
+  },
+  homeClubMeetingsBox: {
+    marginTop: 0,
+  },
+  homeClubMeetingsHeader: {
+    marginBottom: 4,
+  },
+  homeClubMeetingsHeaderTextCol: {
+    flex: 1,
+  },
+  homeClubMeetingsHint: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 2,
+    marginBottom: 10,
+  },
+  homeClubMeetingsFirstCard: {
+    marginTop: 0,
   },
   masterBoxDivider: {
     height: 1,
