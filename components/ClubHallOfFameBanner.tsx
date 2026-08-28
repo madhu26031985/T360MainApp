@@ -54,16 +54,6 @@ function GoldOrnamentDivider() {
   );
 }
 
-function PanelDecorations() {
-  return (
-    <View style={styles.panelDecor} pointerEvents="none">
-      <View style={styles.decoIconA}>
-        <Trophy size={16} color={HOF_PALETTE.goldLight} strokeWidth={2} />
-      </View>
-    </View>
-  );
-}
-
 function WinnerAvatar({
   name,
   photoUrl,
@@ -227,9 +217,6 @@ export default function ClubHallOfFameBanner({ entries }: Props) {
   return (
     <View style={styles.wrap} accessibilityRole="summary" accessibilityLabel="Club Hall of Fame">
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionEmoji} maxFontSizeMultiplier={1.1}>
-          🏆
-        </Text>
         <Text style={styles.sectionTitle} maxFontSizeMultiplier={1.15}>
           Club Hall of Fame
         </Text>
@@ -250,7 +237,6 @@ export default function ClubHallOfFameBanner({ entries }: Props) {
             end={{ x: 1, y: 1 }}
             style={styles.maroonPanel}
           >
-            <PanelDecorations />
             <Animated.View style={cardAnimatedStyle}>
               <WinnerPanel
                 entry={entry}
@@ -290,12 +276,8 @@ const styles = StyleSheet.create({
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
     marginBottom: 8,
     paddingHorizontal: 2,
-  },
-  sectionEmoji: {
-    fontSize: 16,
   },
   sectionTitle: {
     fontSize: 16,
@@ -323,11 +305,6 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
   },
-  panelDecor: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 0,
-  },
-  decoIconA: { position: 'absolute', top: 10, right: 12, opacity: 0.95 },
   ornamentDivider: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -159,6 +159,57 @@ export interface Database {
           updated_at?: string;
         };
       };
+      club_wall_posts: {
+        Row: {
+          id: string;
+          club_id: string;
+          author_id: string | null;
+          image_path: string;
+          image_url: string;
+          caption: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          club_id: string;
+          author_id?: string | null;
+          image_path: string;
+          image_url: string;
+          caption?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          club_id?: string;
+          author_id?: string | null;
+          image_path?: string;
+          image_url?: string;
+          caption?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      club_wall_likes: {
+        Row: {
+          id: string;
+          post_id: string;
+          user_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          post_id: string;
+          user_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          post_id?: string;
+          user_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       club_profiles: {
         Row: {
           id: string;

@@ -48,6 +48,7 @@ function AppContent() {
         <Stack.Screen name="accept-invitation" options={{ headerShown: false }} />
         <Stack.Screen name="create-club" options={{ headerShown: false }} />
         <Stack.Screen name="club-members" options={{ headerShown: false }} />
+        <Stack.Screen name="club-wall" options={{ headerShown: false }} />
         <Stack.Screen name="member-profile" options={{ headerShown: false }} />
         <Stack.Screen name="book-a-role" options={{ headerShown: false }} />
         <Stack.Screen name="admin/edit-user" options={{ headerShown: false }} />

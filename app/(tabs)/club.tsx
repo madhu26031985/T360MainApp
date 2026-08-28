@@ -32,6 +32,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Facebook,
+  Images,
   MapPin,
   RotateCcw,
   Twitter,
@@ -3663,6 +3664,30 @@ export default function MyClub() {
                       </>
                     ) : null}
 
+                    <View style={styles.clubTopDivider} />
+                    <View style={styles.clubTopBlock}>
+                      <TouchableOpacity
+                        style={styles.clubWallEntry}
+                        onPress={() => handleFeaturePress('/club-wall')}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel="Club Wall"
+                      >
+                        <View style={styles.clubWallEntryIcon}>
+                          <Images size={18} color="#DB2777" strokeWidth={2} />
+                        </View>
+                        <View style={styles.clubWallEntryText}>
+                          <Text style={styles.clubWallEntryTitle} maxFontSizeMultiplier={1.12}>
+                            Club Wall
+                          </Text>
+                          <Text style={styles.clubWallEntryDesc} maxFontSizeMultiplier={1.1}>
+                            Photos from your club
+                          </Text>
+                        </View>
+                        <ChevronRight size={18} color={C.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+
                     {bundle && showClubMeetingInsights ? (
                       <>
                         <View style={styles.clubTopDivider} />
@@ -4049,6 +4074,38 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: C.border,
     marginVertical: 16,
+  },
+  clubWallEntry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.card,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  clubWallEntryIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#FCE7F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clubWallEntryText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  clubWallEntryTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: C.text,
+  },
+  clubWallEntryDesc: {
+    fontSize: 12,
+    color: C.textSecondary,
+    marginTop: 2,
   },
   sectionTitle: {
     fontSize: 11,
